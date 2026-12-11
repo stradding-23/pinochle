@@ -1,0 +1,71 @@
+// Double deck pinochle: one live table for friends and family.
+// Serves the page from public/ and runs the table over a WebSocket at /ws.
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { WebSocketServer } = require('ws');
+const { Table } = require('./game');
+const store = require('./store');
+
+const PORT = process.env.PORT || 3000;
+const PUB = path.join(__dirname, 'public');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok'); }
+  let p = decodeURIComponent(url.pathname); if (p === '/') p = '/index.html';
+  const file = path.normalize(path.join(PUB, p));
+  if (!file.startsWith(PUB + path.sep)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, data) => {
+    if (err) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    res.end(data);
+  });
+});
+
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+const clients = new Set();
+let saveTimer = null;
+const table = new Table(() => {
+  // send each person their own view (their hand only), and save the table a moment later
+  for (const ws of clients) send(ws);
+  clearTimeout(saveTimer); saveTimer = setTimeout(() => store.save(table.toJSON()).catch(e => console.error('save failed:', e.message)), store.debounce);
+});
+table.onHand = r => store.hand(r).catch(e => console.error('hand record failed:', e.message));
+table.onPlayer = p => store.player(p).catch(e => console.error('player record failed:', e.message));
+table.isOnline = i => { for (const ws of clients) if (ws.readyState === 1 && ws.token && table.seatOf(ws.token) === i) return true; return false; };
+
+function send(ws) {
+  if (ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ t: 'state', ...table.view(ws.token) }));
+}
+
+wss.on('connection', ws => {
+  ws.token = null; ws.alive = true;
+  clients.add(ws);
+  ws.on('pong', () => { ws.alive = true; });
+  ws.on('message', raw => {
+    let m; try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m.t !== 'string') return;
+    if (m.t === 'ping') return ws.send('{"t":"pong"}');
+    if (m.t === 'hello') {
+      ws.token = typeof m.token === 'string' && /^[a-zA-Z0-9]{16,64}$/.test(m.token) ? m.token : null;
+      table.connect(table.seatOf(ws.token)); send(ws); return;
+    }
+    if (!ws.token) return;
+    const err = table.act(ws.token, m);
+    if (err) ws.send(JSON.stringify({ t: 'err', msg: err }));
+  });
+  ws.on('close', () => { clients.delete(ws); if (table.seatOf(ws.token) >= 0) table.disconnect(); });
+});
+
+// drop dead connections so a player shows as away
+setInterval(() => { for (const ws of clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; try { ws.ping(); } catch { } } }, 30000);
+
+store.load().then(data => {
+  if (data) { table.load(data); console.log('Loaded the saved table.'); }
+}).catch(e => console.error('load failed:', e.message)).finally(() => {
+  server.listen(PORT, () => console.log(`Pinochle table on http://localhost:${PORT} (saving: ${store.kind})`));
+});

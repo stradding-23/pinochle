@@ -1,0 +1,33 @@
+# Double deck pinochle
+
+One live table for friends and family, with computer players for open seats. The server deals and keeps every hand, so nobody's browser ever holds another player's cards.
+
+- `server.js` serves the page and runs the table over a WebSocket (`/ws`).
+- `game.js` is the table: check-in, the dummy deal for partners, bidding, meld, play, scoring and the computer players.
+- `public/engine.js` holds the card rules shared by the server and the page.
+- `public/index.html` is the page.
+- `store.js` saves the table (optional, see below).
+
+## Run it on your own computer
+
+```
+npm install
+npm start
+```
+
+Open http://localhost:3000. `npm test` plays a few whole games against the engine and checks the rules and that no view leaks another hand.
+
+## Saving games (optional)
+
+With no settings the table lives in memory, and a server restart starts fresh.
+
+- `FIREBASE_SERVICE_ACCOUNT`: the Firebase service-account key (the whole JSON file contents). Saves the live table to Firestore (`tables/main`), each person who checks in (`players`), and one record per finished hand (`hands`: all four starting hands, the bids in order, trump, meld, every trick, counters and scores).
+- `DATA_FILE`: a file path. Saves the live table to that file and the hand records next to it. Useful on your own computer.
+
+## Put it online (Render, free)
+
+1. Sign in at https://dashboard.render.com with GitHub.
+2. New > Blueprint, pick this repository, and apply. Render reads `render.yaml` and makes a free web service called `pinochle`.
+3. When the deploy finishes, the address is shown at the top of the service page (something like `https://pinochle-xxxx.onrender.com`). Send that link to the family.
+
+The free plan sleeps after 15 minutes with nobody on the page; the first visit after that takes up to a minute to wake it.
