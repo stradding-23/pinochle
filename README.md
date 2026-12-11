@@ -17,6 +17,16 @@ npm start
 
 Open http://localhost:3000. `npm test` plays a few whole games against the engine and checks the rules and that no view leaks another hand.
 
+## Player ratings
+
+`/ratings` (linked from the Lobby, never shown on the table) lists each person's **points above expected per hand**.
+
+- Expected: after each hand the server deals the same four starting hands to four computer players and plays it out (they play the same way every time). That result is saved on the hand record as `expected`.
+- Points above expected for a hand = (our points minus their points) minus (the same for the computers in our seats). Bidding, play and defence all count; the luck of the deal doesn't.
+- Rating = the average over a person's hands, shown after 20 hands. Tap a name for the split by partner and by opponent.
+- Hands a computer played for someone who was away don't count for them.
+- Works with no saving set up (only hands since the last restart) and with an empty or unreachable database (shows "No ratings yet").
+
 ## Saving games (optional)
 
 With no settings the table lives in memory, and a server restart starts fresh.

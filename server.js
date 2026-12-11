@@ -7,6 +7,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const { Table } = require('./game');
 const store = require('./store');
+const rating = require('./rating');
 
 const PORT = process.env.PORT || 3000;
 const PUB = path.join(__dirname, 'public');
@@ -15,7 +16,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok'); }
-  let p = decodeURIComponent(url.pathname); if (p === '/') p = '/index.html';
+  if (url.pathname === '/api/ratings') return ratingsApi(res);
+  let p = decodeURIComponent(url.pathname); if (p === '/') p = '/index.html'; if (p === '/ratings') p = '/ratings.html';
   const file = path.normalize(path.join(PUB, p));
   if (!file.startsWith(PUB + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
@@ -25,6 +27,22 @@ const server = http.createServer((req, res) => {
   });
 });
 
+// player ratings, worked out from the saved hand records (kept for a minute so page reloads are cheap)
+let rcache = null;
+async function ratingsApi(res) {
+  let out;
+  try {
+    if (!rcache || Date.now() - rcache.at > 60000) rcache = { at: Date.now(), data: rating.ratings(await store.hands()) };
+    out = { ok: true, ...rcache.data };
+  } catch (e) {
+    console.error('ratings failed:', e.message);
+    out = { ok: false, minHands: rating.MIN_HANDS, hands: 0, players: [], msg: 'The saved games could not be read right now. If saving to Firebase was only just set up, check the FIREBASE_SERVICE_ACCOUNT setting in Render.' };
+  }
+  out.saving = store.kind;
+  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' });
+  res.end(JSON.stringify(out));
+}
+
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 const clients = new Set();
 let saveTimer = null;
@@ -33,7 +51,12 @@ const table = new Table(() => {
   for (const ws of clients) send(ws);
   clearTimeout(saveTimer); saveTimer = setTimeout(() => store.save(table.toJSON()).catch(e => console.error('save failed:', e.message)), store.debounce);
 });
-table.onHand = r => store.hand(r).catch(e => console.error('hand record failed:', e.message));
+table.onHand = r => {
+  // the rating's baseline: what four computers score from this same deal
+  try { r.expected = rating.replay(r); } catch (e) { console.error('expected score failed:', e.message); }
+  rcache = null;
+  store.hand(r).catch(e => console.error('hand record failed:', e.message));
+};
 table.onPlayer = p => store.player(p).catch(e => console.error('player record failed:', e.message));
 table.isOnline = i => { for (const ws of clients) if (ws.readyState === 1 && ws.token && table.seatOf(ws.token) === i) return true; return false; };
 

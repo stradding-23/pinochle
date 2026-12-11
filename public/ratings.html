@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Player ratings · Double Deck Pinochle</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* Same card room as the table: felt green, wooden rail, a pencilled score sheet. */
+:root{color-scheme:dark;--bg:#0f241a;--felt:#1d5a3c;--felt2:#154530;--rail:#4a2c1a;--ink:#eef3ea;--mute:#b9cbbd;--gold:#f0bf55;--up:#8fe0a6;--down:#f7a35c;--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;letter-spacing:.01em;margin:0;line-height:1.1}
+a{color:var(--gold)}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:8px max(2vw,12px);background:var(--rail);border-bottom:3px solid #2e1a0e}
+.top h1{font-size:26px;margin-right:auto}
+.top a{color:var(--ink);text-decoration:none;font-weight:600;padding:8px 12px;border-radius:8px;background:rgba(255,255,255,.1)}
+main{max-width:860px;margin:0 auto;padding:18px max(3vw,12px) 40px}
+.card2{background:var(--felt2);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:16px}
+.note{color:var(--mute);margin:6px 0}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 8px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:"Barlow Condensed",sans-serif;font-size:15px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.big{font-family:"Barlow Condensed",sans-serif;font-size:24px;font-weight:700}
+.up{color:var(--up)}.down{color:var(--down)}
+tr.row{cursor:pointer}
+tr.row:hover td{background:rgba(255,255,255,.04)}
+tr.row td:first-child{font-weight:600}
+.rank{color:var(--mute);width:2.5em}
+.more td{background:rgba(0,0,0,.18);padding:12px 14px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px}
+.split h3{font-size:17px;margin-bottom:4px}
+.split table td{padding:4px 6px;border:0;vertical-align:middle}
+.hint{font-size:13px;color:var(--mute)}
+details summary{cursor:pointer;color:var(--gold);font-weight:600}
+@media(max-width:560px){.split{grid-template-columns:1fr}.hide-s{display:none}}
+</style>
+</head>
+<body>
+<header class="top"><h1>Player ratings</h1><a href="/">Back to the table</a></header>
+<main>
+  <div id="out"><p class="note">Loading…</p></div>
+  <div class="card2">
+    <details><summary>How the rating works</summary>
+    <p>After every hand, the server deals the very same cards to four computer players and lets them bid and play it out. That is the <b>expected</b> result for those cards.</p>
+    <p>Your <b>points above expected</b> for a hand = how far your team finished ahead of the other team, minus how far the computers' team in your seats finished ahead with the same cards. Good bidding, play and defence all show up. Bad luck with the cards doesn't, because the computers had the same bad cards.</p>
+    <p>Your <b>rating</b> is the average over all your hands. Partners share a hand's result, so it takes a few hands with different partners to sort out who is really helping. A rating shows once you've played <span class="minh">20</span> hands.</p>
+    <p>Hands where a computer played for you (you were away) don't count for you.</p></details>
+  </div>
+</main>
+<script>
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sg=(v,d=1)=>`<span class="${v>0?'up':v<0?'down':''}">${v>0?'+':v<0?'−':''}${Math.abs(v).toFixed(d)}</span>`;
+const pct=(a,b)=>b?Math.round(a/b*100)+'%':'—';
+let D=null,open=null;
+function sub(list,title){
+  if(!list.length)return '';
+  return `<div><h3>${title}</h3><table>${list.map(x=>`<tr><td>${esc(x.name)}</td><td class="n hint">${x.hands} hand${x.hands===1?'':'s'}</td><td class="n">${sg(x.avg)}</td></tr>`).join('')}</table></div>`;
+}
+function rows(ps,rated){
+  return ps.map((p,i)=>`<tr class="row" data-id="${esc(p.id)}" tabindex="0" aria-expanded="${open===p.id}">
+      <td class="rank">${rated?i+1:''}</td><td>${esc(p.name)}</td>
+      <td class="n">${rated?`<span class="big">${sg(p.avg)}</span>`:`<span class="hint">${p.hands} of ${D.minHands}</span>`}</td>
+      <td class="n">${p.hands}</td><td class="n hide-s">${p.bids?`${p.made} of ${p.bids}`:'—'}</td></tr>
+    ${open===p.id?`<tr class="more"><td colspan="5"><p class="hint" style="margin:0 0 8px">${esc(p.name)}'s points above expected, per hand, by who was at the table. Total over all hands: ${sg(p.total,0)}.</p><div class="split">${sub(p.partners,'With partner')}${sub(p.opponents,'Against')}</div></td></tr>`:''}`).join('');
+}
+function render(){
+  const o=document.getElementById('out');
+  document.querySelectorAll('.minh').forEach(e=>e.textContent=D.minHands);
+  const rated=D.players.filter(p=>p.rated),rest=D.players.filter(p=>!p.rated);
+  const head=`<thead><tr><th class="rank">#</th><th>Player</th><th class="n">Points above expected<br>per hand</th><th class="n">Hands</th><th class="n hide-s">Bids made</th></tr></thead>`;
+  let h='';
+  if(!D.ok)h+=`<div class="card2"><p>${esc(D.msg||'The ratings could not be loaded.')}</p></div>`;
+  if(D.saving==='memory only')h+=`<div class="card2"><p class="note">Games aren't being saved yet, so this list only covers hands since the server last started.</p></div>`;
+  if(!D.players.length){h+=`<div class="card2"><h2>No ratings yet</h2><p class="note">Play some hands and they'll show up here. A rating appears after ${D.minHands} hands.</p></div>`;o.innerHTML=h;return}
+  if(rated.length)h+=`<div class="card2"><table>${head}<tbody>${rows(rated,true)}</tbody></table><p class="hint">Tap a name to see how they did with each partner and against each opponent.</p></div>`;
+  if(rest.length)h+=`<div class="card2"><h2 style="margin-bottom:6px">Not enough hands yet</h2><p class="note">A rating shows after ${D.minHands} hands.</p><table>${head}<tbody>${rows(rest,false)}</tbody></table></div>`;
+  h+=`<p class="hint">Based on ${D.hands} hand${D.hands===1?'':'s'}.</p>`;
+  o.innerHTML=h;
+}
+document.addEventListener('click',e=>{const r=e.target.closest('tr.row');if(!r)return;open=open===r.dataset.id?null:r.dataset.id;render()});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('tr.row')){e.preventDefault();e.target.click()}});
+fetch('/api/ratings').then(r=>r.json()).then(d=>{D=d;render()}).catch(()=>{document.getElementById('out').innerHTML='<div class="card2"><p>The ratings could not be loaded. Try again in a minute.</p></div>'});
+</script>
+</body>
+</html>
