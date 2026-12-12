@@ -9,8 +9,7 @@
 // so bidding, play and defence all count. A rating is the average of that over a person's hands.
 // Only hands where the person played their own cards count (not hands a computer played for them).
 'use strict';
-const { Table } = require('./game');
-const PE = require('./public/engine');
+const { replayDeal } = require('./game');
 
 const MIN_HANDS = 20;
 const team = p => p % 2;
@@ -23,27 +22,7 @@ function parseHand(h, base) {
 
 // replay one deal with four computers, start to finish, without timers; returns [team0, team1] hand score
 function replay(rec) {
-  const hands = rec.startHands.map((h, i) => parseHand(h, i * 100));
-  if (hands.length !== 4 || hands.some(h => h.length !== 20)) throw new Error('bad starting hands');
-  const t = new Table(() => {});
-  t.step = () => {};
-  t.seats = [0, 1, 2, 3].map(i => ({ name: 'Computer ' + (i + 1), cpu: true, token: null, sub: false }));
-  t.order = [0, 1, 2, 3];
-  let out = null; t.onHand = r => { out = r.handScore; };
-  t.newGame(rec.dealer);
-  clearTimeout(t.tm);
-  const G = t.G;
-  G.hands = hands; G.hands.forEach(h => PE.sortHand(h, null)); G.orig = G.hands.map(h => h.slice());
-  for (let guard = 0; G.phase !== 'done' && guard < 500; guard++) {
-    if (G.phase === 'bid') t.doBid(G.bid.turn, t.bidChoice(G.bid.turn).a);
-    else if (G.phase === 'trump') t.chooseTrump(t.trumpChoice(G.hands[G.bidder]));
-    else if (G.phase === 'meld') t.startPlay();
-    else if (G.phase === 'play') { t.play(G.turn, t.aiPick(G.turn)); if (G.trick.length === 4) { clearTimeout(t.tm); t.resolveTrick(); } }
-    clearTimeout(t.tm);
-  }
-  clearTimeout(t.tm);
-  if (!out) throw new Error('replay did not finish');
-  return out;
+  return replayDeal(rec.startHands.map((h, i) => parseHand(h, i * 100)), rec.dealer).d;
 }
 
 // a record as saved (Firestore keeps tricks as text and hands as "AS 10H ..." strings)

@@ -27,6 +27,19 @@ Open http://localhost:3000. `npm test` plays a few whole games against the engin
 - Hands a computer played for someone who was away don't count for them.
 - Works with no saving set up (only hands since the last restart) and with an empty or unreachable database (shows "No ratings yet").
 
+## Trainer
+
+A **Trainer** button in the top bar (off by default, remembered on each device, separate from Coach) helps a person take as many points as possible. It only covers that person's own choices, and shows nothing when it's off.
+
+- Bidding: what the hand is worth to bid (own meld + partner's meld, 10 unless they gave a meld bid, + the counters the computers count on).
+- From meld on: **Expected** (our team meld + about 25 counters; 20 for a weak hand, 30 with 9+ aces) and **Taken** (our meld + counters won so far; the hand score at the end), live.
+- Mistakes, as a short running list: bidding over what the hand supports or with no marriage, missing a meld bid or "save the dealer", a weaker trump suit, holding back an off-trump ace, leading into a known trump, missing the indicator or cross-ruff, dropping an ace on partner's ace when not sure, a counter on a trick partner may not win (or none when partner has it won), throwing away an ace, not winning a trick you could, giving the other team a counter.
+- How much each mistake cost: when a choice differs from the computer's, the server plays out the rest of the hand with computers both ways and compares our hand score. Costs, and mistakes found only that way, show after the hand (the play-out sees every hand). The hand's total is capped at how far we fell short of the better of Expected and what four computers scored with the same cards, since mistakes overlap.
+- Real time: a short pop-up names each mistake and why, as soon as it happens (tap it for the list; it fades after 8 seconds).
+- Each mistake has "Show the hand": your hand, trump, the trick or bids so far, your choice and the computer's (marked), the computer's reason, and after the hand both play-out scores. The review has "How the N is worked out" (Expected, computers' score, what we scored, mistakes added up, the smaller of the two).
+- End of hand: a "Trainer review" button on the result opens the review, with the computers' score from the same cards and a running total for the game.
+- Not counted: hands or tricks a computer played for the person ("Play the rest for me", or away).
+
 ## Saving games (optional)
 
 With no settings the table lives in memory, and a server restart starts fresh.
