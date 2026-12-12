@@ -249,7 +249,12 @@ class Table {
       const xr = SU.filter(s => s !== T && G.vd[pt].includes(s) && !G.vd[pt].includes(T) && !G.xrf[p].includes(s) && Lg.some(c => c.s === s));
       if (xr.length) { G.xrl = (G.xrl || 0) + 1; G.whyK = 'xr'; const c = this.low(Lg.filter(c => c.s === xr[0])); G.why = held + `Lead the ${cn(c)}: ${P} is out of ${SN[c.s]} and can trump it.`; return c; }
       const is = G.ind[p].filter(s => Lg.some(c => c.s === s));
-      if (is.length) { G.whyK = 'ind'; const c = this.low(Lg.filter(c => c.s === is[0])); G.why = held + `Lead the ${cn(c)}: ${P}'s indicator says lead ${SN[c.s]} to pass ${P} the lead.`; return c; }
+      if (is.length) {
+        G.whyK = 'ind'; const su = is[0], inS = Lg.filter(c => c.s === su);
+        // partner holds the rest of the aces: if no opponent is known to trump it, partner takes the trick, so lead a counter (lowest first: K, then 10)
+        const safe = !opp.some(q => G.vd[q].includes(su) && canRuff(q)), ct = safe ? inS.filter(c => isCtr(c) && c.r !== 'A').sort((a, b) => RV[a.r] - RV[b.r]) : [];
+        const c = ct[0] || this.low(inS); G.why = held + `Lead the ${cn(c)}: ${P}'s indicator says lead ${SN[c.s]} to pass ${P} the lead${ct[0] ? `, and ${P} will take it, so it's a counter` : ''}.`; return c;
+      }
       G.whyK = 'low'; const c = this.low(Lg); G.why = held + (c.s === T ? `Lead the ${cn(c)}.` : `Lead the ${cn(c)}: lead low and keep your trump.`); return c;
     }
     const wp = G.trick[wI(G.trick)].p, lead = G.trick[0];

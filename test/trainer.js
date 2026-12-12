@@ -27,7 +27,7 @@ function tick() {
     last = G.seq; hands++; slips += tr.slips.length;
     assert.ok(tr.slips.every(x => Number.isInteger(x.cost) && x.cost >= 0), 'costs shown after the hand');
     assert.ok(tr.lost <= tr.sum, 'total capped');
-    if (G.result.res !== 'Set, no marriage') { assert.ok(tr.exp && tr.taken === G.result.d[0], 'taken = hand score'); assert.ok(tr.comp, 'computer baseline'); }
+    if (G.result.res !== 'Set, no marriage') { assert.ok(tr.exp && tr.taken === G.result.d[me % 2], 'taken = hand score ' + JSON.stringify([tr.taken, G.result, !!tr.exp, G.phase])); assert.ok(tr.comp, 'computer baseline'); }
     if (hands >= HANDS || G.over != null) { done = true; assert.ok(slips > 0, 'random play makes mistakes'); console.log(`ok: trainer, ${hands} hands, ${slips} mistakes found`); process.exit(0); }
   }
   if ((G.phase === 'meld' || G.phase === 'done') && !G.ready[me]) t.act(A, { t: 'ready' });
