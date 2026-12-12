@@ -259,14 +259,14 @@ class Table {
       const opp = [(p + 1) % 4, (p + 3) % 4], ruffs = opp.some(q => G.vd[q].includes(s) && !G.vd[q].includes(T)); G.whySure = !ruffs;
       if (my >= 2 && my === 4 - G.seenA[s] && !ruffs && !G.ind[lead.p].includes(s)) { const c = Lg.find(c => c.s === s && c.r === 'A'); if (c) { G.whyK = 'indgive'; G.why = `Drop your ${cn(c)} on ${P}'s ace: an indicator, so ${P} will lead ${SN[s]} back to you.`; return c; } }
       const nonA = Lg.filter(c => c.r !== 'A');
-      if (nonA.length && Lg.every(c => c.s === s)) { const ct = nonA.filter(isCtr).sort((a, b) => RV[b.r] - RV[a.r]); const c = ct[0] || this.low(nonA); G.whyK = 'feed'; G.why = `${P}'s ace wins: play the ${cn(c)}${isCtr(c) ? ` to give ${P} a counter` : ''}.`; return c; }
+      if (nonA.length && Lg.every(c => c.s === s)) { const ct = nonA.filter(isCtr).sort((a, b) => RV[a.r] - RV[b.r]); const c = ct[0] || this.low(nonA); G.whyK = 'feed'; G.why = `${P}'s ace wins: play the ${cn(c)}${isCtr(c) ? ` to give ${P} a counter` : ''}.`; return c; }
     }
     if (team(wp) === team(p)) {
-      // only feed a counter when partner is sure to take the trick
+      // only feed a counter when partner is sure to take the trick, and then the lowest counter (K before 10; Lance)
       const wc = G.trick[wI(G.trick)].c, led = lead.c.s, rest = [1, 2, 3].map(k => (lead.p + k) % 4).slice(G.trick.length).filter(q => q !== p && team(q) !== team(p));
       const sure = G.trick.length === 3 || (wc.r === 'A' && (wc.s === T || !rest.some(q => G.vd[q].includes(led) && !G.vd[q].includes(T))));
       const nonA = Lg.filter(c => c.r !== 'A'), pool = nonA.length ? nonA : Lg;
-      const k = sure ? pool.filter(c => isCtr(c) && c.s !== T).sort((a, b) => RV[b.r] - RV[a.r]) : []; const c = k[0] || this.low(pool); G.whyK = 'feed'; G.whySure = sure;
+      const k = sure ? pool.filter(c => isCtr(c) && c.s !== T).sort((a, b) => RV[a.r] - RV[b.r]) : []; const c = k[0] || this.low(pool); G.whyK = 'feed'; G.whySure = sure;
       G.why = `${this.nm(wp)} is winning${sure ? '' : ' so far'}: ${k[0] ? `give a counter, the ${cn(c)}` : `play low, the ${cn(c)}`}${!sure && !k[0] && pool.some(isCtr) ? ' and save your counters until the trick is safe' : ''}.`; return c;
     }
     const wins = Lg.filter(c => wI([...G.trick, { c, p }]) === G.trick.length).sort((a, b) => RV[a.r] - RV[b.r]);
