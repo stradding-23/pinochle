@@ -177,6 +177,7 @@ main{padding:4px 6px}.game{grid-template-columns:minmax(0,1fr);grid-template-row
 .trlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}.trlist li{background:rgba(0,0,0,.25);border-left:3px solid var(--them);border-radius:6px;padding:4px 8px}.trlist li small{color:var(--mute);font-size:12px;display:block}.trlist .pts{float:right;color:var(--them);font-weight:700;margin-left:8px}.trlist .zero{color:var(--mute);font-weight:400}
 .trbox .note{font-size:12px;color:var(--mute);margin:0}.trbox .btn{min-height:34px;font-size:14px}.trx{background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;font-size:18px;width:34px;height:34px;cursor:pointer;flex:none}
 .endwin .trrev{border-color:var(--us);color:#eaf6ff}@media(orientation:landscape) and (max-height:520px){.endwin .trrev{min-height:30px;font-size:13px;padding:2px 8px}}
+.trtoast{position:fixed;left:50%;top:52px;transform:translateX(-50%);z-index:25;width:min(440px,94vw);background:#0b2a1b;border:2px solid var(--them);border-radius:12px;padding:7px 12px;box-shadow:0 8px 28px rgba(0,0,0,.6);font-size:15px;line-height:1.3;cursor:pointer;animation:trin .25s ease-out}.trtoast b{color:var(--them)}.trtoast small{color:var(--mute);font-size:12px;display:block;margin-top:2px}@keyframes trin{from{opacity:0;transform:translate(-50%,-8px)}}@media(prefers-reduced-motion:reduce){.trtoast{animation:none}}@media(orientation:landscape) and (max-height:520px){.trtoast{top:44px;font-size:14px;padding:5px 10px}}
 </style>
 </head>
 <body>
@@ -203,6 +204,7 @@ main{padding:4px 6px}.game{grid-template-columns:minmax(0,1fr);grid-template-row
   <section class="view" id="v-scores" aria-label="Scoreboard"></section>
 </main>
 <div id="trwin"></div>
+<div id="trtoast"></div>
 <script src="engine.js"></script>
 <script>
 {
@@ -397,8 +399,16 @@ function renderCoach(){const el=$('#coach');if(!el)return;const t=G&&G.tip;
 // ---------- trainer (this device only; off by default): expected vs taken, and mistakes ----------
 const TR=()=>U.trainer&&G&&G.trainer;
 function trCount(t){const n=t.slips.length;return n?`<span class="bad">${n} mistake${n===1?'':'s'}</span>`:''}
+// real-time alert: a short pop-up for each mistake as it happens, with the reason (tap it for the full list)
+function trToast(t,key){const el=$('#trtoast');if(!el)return;const n=t?t.slips.length:0;
+  if(!t){el.innerHTML='';return}
+  if(U.trKey!==key){U.trKey=key;U.trN=n;return}
+  if(n>U.trN&&t.phase!=='done'){const x=t.slips[n-1];clearTimeout(U.trT);
+    el.innerHTML=`<div class="trtoast" role="status" id="trtoastb"><b>Mistake</b> · ${esc(x.when)}<br>${esc(x.t)}<small>Tap for the list · Trainer</small></div>`;
+    U.trT=setTimeout(()=>{el.innerHTML=''},8000)}
+  U.trN=n}
 function renderTrainer(){const el=$('#trn');if(!el)return;const t=TR();
-  if(!U.trainer||!t){el.innerHTML=`<button class="chip trb" id="trb" aria-pressed="${U.trainer}">Trainer ${U.trainer?'on':'off'}</button>`;renderTrWin();return}
+  trToast(t,G&&G.seq);if(!U.trainer||!t){el.innerHTML=`<button class="chip trb" id="trb" aria-pressed="${U.trainer}">Trainer ${U.trainer?'on':'off'}</button>`;renderTrWin();return}
   let parts=[];
   if(t.phase==='bid')parts.push(t.worth!=null?`Hand worth <b>${t.worth}</b>`:'No marriage');
   else{if(t.exp)parts.push(`Expected <b>${t.exp.v}</b>`);if(t.taken!=null)parts.push(`Taken <b>${t.taken}</b>`)}
@@ -496,6 +506,7 @@ function route(){const seated=S&&S.lobby.you!=null&&G;
 addEventListener('hashchange',route);
 document.addEventListener('click',e=>{
   if(e.target.dataset&&e.target.dataset.trclose){U.trOpen=false;renderTrWin();return}
+  if(e.target.closest('#trtoastb')){clearTimeout(U.trT);$('#trtoast').innerHTML='';U.trOpen=true;renderTrWin();return}
   const t=e.target.closest('button');if(!t||t.disabled)return;
   if(t.id!=='endgame'&&t.id!=='clear'&&!t.dataset.confirm&&U.confirm){U.confirm=null;renderLobby()}
   if(t.dataset.id&&G&&G.phase==='play'&&G.turn===0&&!G.lock){if(G.legal.includes(+t.dataset.id)){send({t:'play',id:+t.dataset.id});G.legal=[];G.lock=true}return}

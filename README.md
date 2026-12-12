@@ -35,6 +35,7 @@ A **Trainer** button in the top bar (off by default, remembered on each device, 
 - From meld on: **Expected** (our team meld + about 25 counters; 20 for a weak hand, 30 with 9+ aces) and **Taken** (our meld + counters won so far; the hand score at the end), live.
 - Mistakes, as a short running list: bidding over what the hand supports or with no marriage, missing a meld bid or "save the dealer", a weaker trump suit, holding back an off-trump ace, leading into a known trump, missing the indicator or cross-ruff, dropping an ace on partner's ace when not sure, a counter on a trick partner may not win (or none when partner has it won), throwing away an ace, not winning a trick you could, giving the other team a counter.
 - How much each mistake cost: when a choice differs from the computer's, the server plays out the rest of the hand with computers both ways and compares our hand score. Costs, and mistakes found only that way, show after the hand (the play-out sees every hand). The hand's total is capped at how far we fell short of the better of Expected and what four computers scored with the same cards, since mistakes overlap.
+- Real time: a short pop-up names each mistake and why, as soon as it happens (tap it for the list; it fades after 8 seconds).
 - End of hand: a "Trainer review" button on the result opens the review, with the computers' score from the same cards and a running total for the game.
 - Not counted: hands or tricks a computer played for the person ("Play the rest for me", or away).
 
