@@ -53,7 +53,7 @@ const table = new Table(() => {
 });
 table.onHand = r => {
   // the rating's baseline: what four computers score from this same deal
-  try { r.expected = rating.replay(r); } catch (e) { console.error('expected score failed:', e.message); }
+  if (!r.expected) try { r.expected = rating.replay(r); } catch (e) { console.error('expected score failed:', e.message); }
   rcache = null;
   store.hand(r).catch(e => console.error('hand record failed:', e.message));
 };
