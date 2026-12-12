@@ -375,8 +375,10 @@ class Table {
     return t.G.result ? t.G.result.d : [0, 0];
   }
   // our team's points with the computer's choice minus with the person's choice
-  costOf(p, mine, best) { const a = this.rollout(mine), b = this.rollout(best), t = team(p); return b[t] - a[t]; }
-  slip(p, when, t, cost, late) { this.G.tr[p].push({ when, t, cost: Math.round(cost), late: !!late }); }
+  costOf(p, mine, best) { const a = this.rollout(mine), b = this.rollout(best), t = team(p); return { a: a[t], b: b[t], d: b[t] - a[t] }; }
+  // what the person saw when choosing: own hand, the trick or the bids so far, their choice and the computer's
+  ctx(p, x) { const G = this.G, cc = c => ({ r: c.r, s: c.s }); return { hand: G.hands[p].map(cc), trick: G.trick.map(t => ({ p: t.p, c: cc(t.c) })), bids: G.phase === 'bid' ? G.bid.calls.map(v => v.slice()) : null, trump: G.trump, ...x }; }
+  slip(p, when, t, r, late, ctx) { this.G.tr[p].push({ when, t, cost: Math.round(r.d), a: r.a, b: r.b, late: !!late, ctx }); }
   trainBid(p, amt) {
     const G = this.G, b = G.bid, sg = this.bidChoice(p); if (sg.a === amt) return;
     const { lim, E, pm } = this.handLimit(p), g = this.sigOf(amt), mar = SU.some(s => hasMar(G.hands[p], s)), P = this.nm((p + 2) % 4);
@@ -388,19 +390,19 @@ class Table {
     else if (/cover/.test(sg.why)) t = sg.why;
     else if (/in one go/.test(sg.why) && amt && amt < sg.a) t = `${P} passed: bid your max (${sg.a}) in one go instead of creeping up.`;
     else if (!amt && sg.a) t = `Passed with a hand worth about ${lim}. The computer would bid ${sg.a}.`;
-    const cost = this.costOf(p, x => x.doBid(p, amt), x => x.doBid(p, sg.a));
-    if (t || cost >= 2) this.slip(p, 'Bidding', t || `The computer would ${sg.a ? 'bid ' + sg.a : 'pass'} here.`, cost, !t);
+    const r = this.costOf(p, x => x.doBid(p, amt), x => x.doBid(p, sg.a)), bt = v => v ? 'Bid ' + v : 'Pass';
+    if (t || r.d >= 2) this.slip(p, 'Bidding', t || `The computer would ${sg.a ? 'bid ' + sg.a : 'pass'} here.`, r, !t, this.ctx(p, { mineT: bt(amt), bestT: bt(sg.a), why: sg.why }));
   }
   trainTrump(p, s) {
     const G = this.G, h = G.hands[p], best = this.trumpChoice(h); if (!best || best === s) return;
     const mc = tot(meld(h, s)), mb = tot(meld(h, best)), nc = h.filter(c => c.s === s).length, nb = h.filter(c => c.s === best).length;
     const t = mb > mc ? `Named ${SN[s]} (${mc} meld). ${SN[best]} gave more meld (${mb}).` : nb >= nc + 2 ? `Named ${SN[s]} (${nc} trump). ${SN[best]} had more trump (${nb}) for the same meld.` : null;
-    const cost = this.costOf(p, x => x.chooseTrump(s), x => x.chooseTrump(best));
-    if (t || cost >= 2) this.slip(p, 'Trump', t || `The computer would name ${SN[best]}.`, cost, !t);
+    const r = this.costOf(p, x => x.chooseTrump(s), x => x.chooseTrump(best));
+    if (t || r.d >= 2) this.slip(p, 'Trump', t || `The computer would name ${SN[best]}.`, r, !t, this.ctx(p, { mineT: `${SN[s]} (meld ${mc})`, bestT: `${SN[best]} (meld ${mb})` }));
   }
   trainPlay(p, c) {
     const G = this.G, T = G.trump, Lg = this.legal(p), tr = G.trick, pt = (p + 2) % 4, P = this.nm(pt), cn = x => x.r + SY[x.s];
-    const sv = [G.xrl, G.why, G.whyK, G.whySure]; const s = this.aiPick(p), k = G.whyK, sure = G.whySure;
+    const sv = [G.xrl, G.why, G.whyK, G.whySure]; const s = this.aiPick(p), k = G.whyK, sure = G.whySure, wy = G.why;
     [G.xrl, G.why, G.whyK, G.whySure] = sv;
     if (s.r === c.r && s.s === c.s) return;
     let t = null;
@@ -424,8 +426,8 @@ class Table {
       else if (!beats(c) && isCtr(c) && Lg.some(x => !isCtr(x) && !beats(x))) t = `Gave a counter (the ${cn(c)}) to the other team. Throw a low card when you can't win.`;
     }
     const find = (x, card) => x.G.hands[p].find(y => y.id === card.id);
-    const cost = this.costOf(p, x => x.play(p, find(x, c)), x => x.play(p, find(x, s)));
-    if (t || cost >= 2) this.slip(p, `Trick ${G.tricks + 1}`, t || `The computer would play the ${cn(s)}.`, cost, !t);
+    const r = this.costOf(p, x => x.play(p, find(x, c)), x => x.play(p, find(x, s)));
+    if (t || r.d >= 2) this.slip(p, `Trick ${G.tricks + 1}`, t || `The computer would play the ${cn(s)}.`, r, !t, this.ctx(p, { mineT: 'the ' + cn(c), bestT: 'the ' + cn(s), mineC: { r: c.r, s: c.s }, bestC: { r: s.r, s: s.s }, why: wy }));
   }
   // expected points for this person's team: meld (0 under 20) + the counters the bidding estimate counts on
   trExp(p) {
@@ -440,7 +442,9 @@ class Table {
     o.exp = this.trExp(p);
     if (G.melds && (G.phase === 'play' || done)) o.taken = done && G.result ? G.result.d[t] : this.teamMeld()[t] + G.cnt[t];
     else if (done && G.result) o.taken = G.result.d[t];
-    o.slips = G.tr[p].filter(x => done || !x.late).map(x => ({ when: x.when, t: x.t, cost: done ? Math.max(0, x.cost) : null }));
+    // seats in the person's own view: 0 = them, 1 left, 2 partner, 3 right
+    const R = q => (q - p + 4) % 4, rc = c => c && { ...c, trick: c.trick.map(x => ({ p: R(x.p), c: x.c })), bids: c.bids && c.bids.map(([q, a]) => [R(q), a]) };
+    o.slips = G.tr[p].filter(x => done || !x.late).map(x => ({ when: x.when, t: x.t, cost: done ? Math.max(0, x.cost) : null, ctx: rc(x.ctx || null), a: done ? x.a : null, b: done ? x.b : null }));
     if (done) {
       const L = G.trL && G.trL[p]; o.sum = L ? L.sum : o.slips.reduce((a, x) => a + x.cost, 0); o.lost = L ? L.lost : o.sum;
       if (G.trC) { const c = G.trC; o.comp = { us: c.d[t], them: c.d[1 - t], bid: c.bid, bidder: c.bidder < 0 ? null : c.bidder === p ? 'your seat' : `${this.nm(c.bidder)}'s seat`, trump: c.trump ? SN[c.trump] : null }; }
