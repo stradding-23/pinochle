@@ -85,7 +85,7 @@ wss.on('connection', ws => {
       table.connect(table.seatOf(ws.token)); send(ws); return;
     }
     if (!ws.token) return;
-    if (m.t === 'vis') { const was = ws.vis; ws.vis = !!m.v; if (ws.vis) push.seen(ws.token); if (was !== ws.vis && table.seatOf(ws.token) >= 0) table.changed(); return; }
+    if (m.t === 'vis') { const was = ws.vis; ws.vis = !!m.v; if (ws.vis) push.seen(ws.token); if (was !== ws.vis && table.seatOf(ws.token) >= 0) { if (ws.vis) table.connect(table.seatOf(ws.token)); else table.changed(); } return; }
     if (m.t === 'push') { push.setSub(ws.token, m.sub || null); return; }
     const err = table.act(ws.token, m);
     if (err) ws.send(JSON.stringify({ t: 'err', msg: err }));
