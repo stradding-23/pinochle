@@ -6,13 +6,14 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/sim.js && node test/rating.js"
+    "test": "node test/sim.js && node test/rating.js && node test/push.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "ws": "^8.18.0",
-    "firebase-admin": "^13.0.0"
+    "firebase-admin": "^13.0.0",
+    "web-push": "^3.6.7",
+    "ws": "^8.18.0"
   }
 }

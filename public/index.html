@@ -4,7 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Double Deck Pinochle</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pinochle">
+<meta name="theme-color" content="#3b2416">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -168,6 +173,8 @@ main{padding:4px 6px}.game{grid-template-columns:minmax(0,1fr);grid-template-row
 @media(orientation:landscape) and (max-height:520px){.game #panel:has(#showsc){flex-direction:row;left:12px;top:8px;max-width:none}}
 @media(max-width:600px){.game #panel:has(#showsc){flex-direction:column;left:50%;top:27%;transform:translateX(-50%);max-width:none}}
 .connb{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;background:var(--gold);color:#2a1d05;font-weight:700;padding:6px 14px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.5)}.waitn{text-align:center;font-size:13px}.lseat>.btn{font-size:12px;min-height:30px;padding:2px 8px}
+.altoast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:40;max-width:min(92vw,460px);background:rgba(8,32,20,.96);border:1px solid var(--gold);border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+#alerts{display:flex;align-items:center}
 </style>
 </head>
 <body>
@@ -180,6 +187,7 @@ main{padding:4px 6px}.game{grid-template-columns:minmax(0,1fr);grid-template-row
   </nav>
   <div class="chips" id="chips"></div>
   <div class="coach" id="coach"></div>
+  <div id="alerts"></div>
   <div class="rot" aria-hidden="true"><span class="rotic">↻</span> Turn sideways for a bigger table</div>
 </header>
 <main>
@@ -205,7 +213,7 @@ if(!token||!/^[a-zA-Z0-9]{16,64}$/.test(token)){const a='abcdefghijklmnopqrstuvw
 let ws=null,wait=500,S=null,G=null,msg='',msgT=null;
 function connect(){
   ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
-  ws.onopen=()=>{wait=500;ws.send(JSON.stringify({t:'hello',token}));conn(true)};
+  ws.onopen=()=>{wait=500;ws.send(JSON.stringify({t:'hello',token}));sendVis();resub();conn(true)};
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
     if(m.t==='state')onState(m);else if(m.t==='err')say(m.msg)};
   ws.onclose=()=>{conn(false);setTimeout(connect,wait);wait=Math.min(wait*2,8000)};
@@ -220,6 +228,47 @@ function say(t){msg=t;clearTimeout(msgT);msgT=setTimeout(()=>{msg='';renderLobby
 const U={pick:50,pickKey:'',showCards:false,seq:null,coach:false,confirm:null,fresh:''};
 try{U.coach=!!localStorage.getItem('pinCoach')}catch(e){}
 let wasGame=false;
+// ---------- turn alerts ----------
+// After 30 seconds idle on your turn: a short chime and a buzz (and a flashing tab title if the page is hidden).
+// Page closed or in the background: a notification from the server, for people who turned alerts on.
+const AL={on:false,key:null,title:document.title,flash:null,ac:null,toast:null};
+try{AL.on=localStorage.getItem('pinAlerts')==='1'}catch(e){}
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const pushOK='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+function sendVis(){send({t:'vis',v:document.visibilityState==='visible'})}
+document.addEventListener('visibilitychange',()=>{sendVis();if(!document.hidden)stopFlash()});
+document.addEventListener('pointerdown',()=>{try{if(!AL.ac)AL.ac=new (window.AudioContext||window.webkitAudioContext)();else if(AL.ac.state==='suspended')AL.ac.resume()}catch(e){}},{passive:true});
+function chime(){try{const a=AL.ac;if(!a)return;if(a.state==='suspended')a.resume();const t=a.currentTime;
+  [660,880].forEach((f,i)=>{const o=a.createOscillator(),g=a.createGain(),s=t+i*.18;o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(.15,s+.02);g.gain.exponentialRampToValueAtTime(.001,s+.35);o.connect(g);g.connect(a.destination);o.start(s);o.stop(s+.4)})}catch(e){}}
+function flash(text){stopFlash();let on=true;document.title='● '+text;AL.flash=setInterval(()=>{on=!on;document.title=on?'● '+text:AL.title},1000)}
+function stopFlash(){if(AL.flash){clearInterval(AL.flash);AL.flash=null}document.title=AL.title}
+const NEED={bid:'Your turn to bid',trump:'Name trump',play:'Your turn',meld:'Ready to play?',done:'Deal next hand?'};
+// after 30 seconds idle on your turn: chime and buzz; if the page is hidden, the tab title flashes too
+function turnAlert(){const n=G&&G.needYou,key=n?G.seq+':'+n+':'+G.tricks+':'+G.trick.length:null;
+  if(key===AL.key)return;AL.key=key;clearTimeout(AL.idle);stopFlash();if(!n)return;
+  AL.idle=setTimeout(()=>{if(AL.key!==key)return;chime();try{navigator.vibrate&&navigator.vibrate([120,80,120])}catch(e){}
+    if(document.hidden)flash(NEED[n]||'Your turn')},30000)}
+function toast(t){clearTimeout(AL.toast);let el=$('#altoast');if(!el){el=document.createElement('div');el.id='altoast';el.className='altoast';el.setAttribute('role','status');document.body.appendChild(el)}
+  el.textContent=t;AL.toast=setTimeout(()=>el.remove(),7000)}
+const b64u=s=>{const b=atob((s+'='.repeat((4-s.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function subscribe(ask){
+  const r=await fetch('/api/push-key').then(r=>r.json()).catch(()=>({}));if(!r.key)throw new Error('nokey');
+  const perm=ask?await Notification.requestPermission():Notification.permission;if(perm!=='granted')throw new Error('denied');
+  const reg=await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(r.key)});
+  send({t:'push',sub:sub.toJSON()})}
+function resub(){if(AL.on&&pushOK&&Notification.permission==='granted')subscribe(false).catch(()=>{})}
+async function alertsOn(){
+  if(isIOS&&!standalone)return toast('On iPhone: tap the Share button, then Add to Home Screen. Open Pinochle from your Home Screen and turn alerts on there.');
+  if(!pushOK)return toast("This browser can't show alerts. While the page is open, its tab still flashes and chimes on your turn.");
+  try{await subscribe(true);AL.on=true;try{localStorage.setItem('pinAlerts','1')}catch(e){}renderAlerts();renderLobby();
+    toast("Alerts on. If you sit idle on your turn for 30 seconds while the game isn't on your screen, you'll get a notification.")}
+  catch(e){toast(e.message==='denied'?'Notifications are blocked for this site. Allow them in your browser or phone settings, then try again.':e.message==='nokey'?"Alerts aren't ready on the server yet.":"Couldn't turn alerts on. Try again in a moment.")}}
+async function alertsOff(){try{const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();if(sub)await sub.unsubscribe()}catch(e){}
+  send({t:'push',sub:null});AL.on=false;try{localStorage.setItem('pinAlerts','')}catch(e){}renderAlerts();renderLobby();toast('Alerts off on this device.')}
+function renderAlerts(){const el=$('#alerts');if(el)el.innerHTML=S&&S.lobby&&S.lobby.you!=null?`<button class="chip coachb" data-alert="1" aria-pressed="${AL.on}">Alerts ${AL.on?'on':'off'}</button>`:''}
 function onState(m){
   const hadGame=wasGame;S=m;G=m.game;wasGame=!!G;
   if(G){
@@ -228,7 +277,7 @@ function onState(m){
   }
   if(!hadGame&&G&&location.hash!=='#table')location.hash='table';
   else if(!G&&location.hash==='#table')location.hash='lobby';
-  route();render();
+  route();render();turnAlert();
 }
 
 // ---------- the table (G is this player's view: seat 0 = me, 1 left, 2 partner, 3 right) ----------
@@ -412,7 +461,7 @@ function renderLobby(){
    <div class="card2 lmain"><div class="la"><h2 style="font-size:30px">Our pinochle table</h2>
     ${you==null?`<div class="row" style="align-items:end"><div style="flex:1 1 200px"><label for="myname">Your name</label><input type="text" id="myname" maxlength="16" value="${esc(prevName)}" placeholder="Type your name, then tap a seat" autocomplete="given-name"></div></div>
     <p class="note">${game?'A game is going. Type your name and tap a computer seat to take it over, or tap your own seat if you were playing on another device.':'Type your name and tap an open seat to check in. The first person to check in is the dealer.'}</p>`
-    :`<p class="note">You're checked in as <b>${esc(seats[you].name)}</b>. ${game?'':full?'':'Waiting for the others. Short of players? Fill the open seats with computers.'}</p>`}
+    :`<p class="note">You're checked in as <b>${esc(seats[you].name)}</b>. ${game?'':full?'':'Waiting for the others. Short of players? Fill the open seats with computers.'}</p>${AL.on?'':'<p class="note"><button class="btn" data-alert="1">Alert me on my turn</button></p>'}`}
     ${msg?`<div class="warn">${esc(msg)}</div>`:''}
     </div><div class="seats">${[0,1,2,3].map(st).join('')}<div class="tbl" style="grid-area:2/2">${mid}</div></div>
     <div class="lb"><div class="row">
@@ -447,7 +496,7 @@ function renderScores(){
 function render(){
   // keep a half-typed name across re-renders of the lobby
   const el=$('#myname'),typed=el?el.value:null,focused=document.activeElement===el;
-  renderCoach();renderChips();renderFelt();renderPanel();renderLobby();renderScores();
+  renderCoach();renderAlerts();renderChips();renderFelt();renderPanel();renderLobby();renderScores();
   const n=$('#myname');if(n&&typed!=null){n.value=typed;if(focused){n.focus();n.setSelectionRange(typed.length,typed.length)}}
 }
 function route(){const seated=S&&S.lobby.you!=null&&G;
@@ -460,6 +509,7 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t||t.disabled)return;
   if(t.id!=='endgame'&&t.id!=='clear'&&!t.dataset.confirm&&U.confirm){U.confirm=null;renderLobby()}
   if(t.dataset.id&&G&&G.phase==='play'&&G.turn===0&&!G.lock){if(G.legal.includes(+t.dataset.id)){send({t:'play',id:+t.dataset.id});G.legal=[];G.lock=true}return}
+  if(t.dataset.alert)return AL.on?alertsOff():alertsOn();
   if(t.dataset.tr)return send({t:'trump',s:t.dataset.tr});
   if(t.dataset.sub)return send({t:'sub',seat:+t.dataset.sub});
   if(t.dataset.confirm){U.confirm=t.dataset.confirm;renderLobby();return}
