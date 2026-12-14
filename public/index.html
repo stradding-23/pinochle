@@ -47,6 +47,8 @@ main:has(#v-table.on){overflow:hidden}
 .plate{display:inline-flex;flex-direction:column;gap:0;padding:4px 10px;border-radius:12px;background:rgba(0,0,0,.28);border:2px solid transparent;transition:border-color .2s,box-shadow .2s}
 .plate.on{border-color:var(--gold);box-shadow:0 0 18px rgba(240,191,85,.45)}
 .plate b{font-size:17px}
+.btn.back{min-height:30px;padding:2px 8px;font-size:13px;margin-left:4px;white-space:nowrap}
+.s-left .btn.back,.s-right .btn.back{display:block;white-space:normal;width:100%;margin:3px 0 0;line-height:1.1;font-size:12px;padding:3px 2px}
 .bub{align-self:center;font:700 52px/1 "Barlow Condensed",sans-serif;background:var(--face);color:#111;border:3px solid #111;border-radius:14px;padding:4px 16px;min-width:2.2em;text-align:center;margin:3px 0;box-shadow:0 2px 6px rgba(0,0,0,.4);animation:drop .3s ease-out}
 .bub.mt{font-size:40px;display:inline-flex;flex-direction:column;align-items:center;padding:2px 10px;flex:none}.bub.mt small{font:600 13px/1.1 Barlow,sans-serif;text-transform:uppercase;letter-spacing:.04em}
 .mrow{display:flex;align-items:center;gap:8px;margin-top:6px}.s-right .mrow{flex-direction:row-reverse}.s-top .mrow{justify-content:center}
@@ -316,7 +318,7 @@ function needMsg(){const bt=team(G.bidder),n=needOf(),who=bt?'Them':'Us',m=teamM
   if(n>50)return `<b>${who} can't make ${G.bidAmt}</b><span>${m} meld leaves ${n} to pull, and there are only 50 counters.</span>`;
   return `<b>${who} need ${n} counter${n===1?'':'s'}</b><span>to make ${G.bidAmt} with ${m} meld</span>`}
 function status(p){
-  const k=G.kind[p],away=!k.online?'<b class="needs">Away</b>':k.sub?'Computer playing':'';
+  const k=G.kind[p],away=k.sub?(p?'Computer playing':'Computer playing for you <button class="btn back" id="backb">I\'m back</button>'):!k.online||k.gone?'<b class="needs">Away</b>'+(p&&k.gone?` <button class="btn back" data-sub="${k.seat}">Computer plays</button>`:''):'';
   let s='';
   if(G.phase==='bid'){const c=G.bid.calls.filter(x=>x[0]===p).pop();s=c?'':'Waiting to bid'}
   else if(G.phase==='trump')s=p===G.bidder?'Choosing trump…':'';
@@ -457,8 +459,8 @@ function renderLobby(){
     const tm=d&&d.done?(d.jacks.includes(i)?'us':'them'):'';
     // you can sit in an open seat, take a computer's seat, or take back your own seat from another device
     const canTake=you==null&&(!s?!game:(s.cpu||!s.online));
-    const sub=!s?'':s.cpu?'Computer player'+(you==null?' · tap to take this seat':''):!s.online?(game?(s.sub?'Away · computer playing':'Away'):'Away')+(you==null?' · tap if this is you':''):ord===0?'Dealer · checked in first':`Checked in ${['','2nd','3rd','4th'][ord]||''}`;
-    const extra=you!=null&&game&&s&&!s.cpu&&!s.online&&!s.sub?`<button class="btn" data-sub="${i}">Let a computer play for ${esc(s.name)}</button>`:'';
+    const sub=!s?'':s.cpu?'Computer player'+(you==null?' · tap to take this seat':''):s.sub&&game?'Away · computer playing'+(you==null&&!s.online?' · tap if this is you':''):!s.online||s.gone?(game?(s.sub?'Away · computer playing':'Away'):'Away')+(you==null?' · tap if this is you':''):ord===0?'Dealer · checked in first':`Checked in ${['','2nd','3rd','4th'][ord]||''}`;
+    const extra=you!=null&&game&&s&&s.gone?`<button class="btn" data-sub="${i}">Let a computer play for ${esc(s.name)}</button>`:'';
     return `<div class="lseat" style="grid-area:${['1/2','2/3','3/2','2/1'][i]}"><button class="seat ${me?'me':''} ${tm}" data-seat="${i}" ${canTake?'':'disabled'} aria-label="${COMP[i]} seat${s?', '+esc(s.name):', open'}">${s?`<b>${me?'':pdot(s.cpu,s.online,s.here)}${esc(s.name)}${me?' (you)':''}</b>`:'<b>Open seat</b>'}<small>${s?sub:you==null&&!game?'Tap to sit here':'Open'}</small>${ord===0&&!game?'<span class="dl" title="Dealer">D</span>':''}</button>${pile(i)}${extra}</div>`};
   const nOpen=seats.filter(x=>!x).length;
   const mid=game?`Game in progress<br><small>${you!=null?'<a href="#table" style="color:var(--gold)">Back to the table</a>':'Take a computer seat to join in'}</small>`
@@ -535,6 +537,7 @@ document.addEventListener('click',e=>{
     case 'nomar':send({t:'trump',s:null});break;
     case 'playb':case 'next':case 'newg':send({t:'ready'});break;
     case 'autob':send({t:'auto'});break;
+    case 'backb':send({t:'back'});break;
     case 'seecards':U.showCards=true;render();break;
     case 'showsc':U.showCards=false;render();break;
     case 'cpu':send({t:'cpu'});break;

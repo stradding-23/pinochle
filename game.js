@@ -8,6 +8,8 @@ const team = p => p % 2;
 const COMP = ['North', 'East', 'South', 'West'];
 const SPEED = +process.env.PIN_SPEED || 1; // tests run faster with e.g. PIN_SPEED=0.01
 const wait = ms => Math.round(ms * SPEED);
+const GONE_MS = +process.env.GONE_MS || 5 * 60 * 1000;        // waited on this long: others can let a computer play for them
+const STALE_MS = +process.env.STALE_MS || 12 * 60 * 60 * 1000; // nobody did anything this long: the table starts fresh
 
 class Table {
   constructor(onChange) {
@@ -21,20 +23,47 @@ class Table {
     this.isOnline = () => false;           // set by the server: does this seat have an open connection
     this.isViewing = () => false;          // set by the server: is that page on screen (not in the background)
     this.tm = null; this.dtm = null;
+    this.waitSince = [null, null, null, null]; // when each person's turn (or a tap to move on) started waiting
+    this.goneTm = null;
+    this.lastAct = Date.now();             // last thing a person did at the table
   }
 
   // ---------- saving ----------
-  toJSON() { return { v: 1, seats: this.seats, order: this.order, draw: this.draw && this.draw.done ? this.draw : null, G: this.G }; }
+  toJSON() { return { v: 1, at: this.lastAct, seats: this.seats, order: this.order, draw: this.draw && this.draw.done ? this.draw : null, G: this.G }; }
   load(o) {
     if (!o || o.v !== 1) return;
     this.seats = o.seats || [null, null, null, null]; this.order = o.order || []; this.draw = o.draw || null; this.G = o.G || null;
+    this.lastAct = o.at || Date.now();
+    if (this.staleCheck()) return;
     const G = this.G;
     if (G) {
       if (G.lock && G.trick.length === 4) { G.lock = false; this.resolveTrick(); return; }
       G.lock = false; this.step();
     }
   }
-  changed() { this.onChange(); }
+  changed() { this.trackWaits(); this.onChange(); }
+
+  // ---------- someone gone too long ----------
+  // waiting on a person for GONE_MS (their turn, or a tap to move on) lets the others hand their seat to a computer
+  trackWaits() {
+    const now = Date.now(); let next = Infinity;
+    for (let p = 0; p < 4; p++) {
+      if (!this.needs(p)) { this.waitSince[p] = null; continue; }
+      if (this.waitSince[p] == null) this.waitSince[p] = now;
+      const at = this.waitSince[p] + GONE_MS; if (at > now) next = Math.min(next, at);
+    }
+    clearTimeout(this.goneTm);
+    if (next < Infinity) this.goneTm = setTimeout(() => this.changed(), next - now + 50);
+  }
+  isGone(p) {
+    const s = this.seats[p]; if (!this.G || !s || s.cpu || s.sub) return false;
+    return !this.isOnline(p) || (this.waitSince[p] != null && Date.now() - this.waitSince[p] >= GONE_MS);
+  }
+  // nobody has done anything at the table for STALE_MS: start fresh (empty table, no game)
+  staleCheck() {
+    if (!(this.G || this.seats.some(Boolean)) || Date.now() - this.lastAct < STALE_MS) return false;
+    this.lastAct = Date.now(); this.clearTable(); return true;
+  }
 
   // ---------- helpers ----------
   nm(p) { return this.G ? this.G.names[p] : (this.seats[p] ? this.seats[p].name : 'Open seat'); }
@@ -120,8 +149,8 @@ class Table {
   endGame() { clearTimeout(this.tm); this.G = null; this.draw = null; this.seats.forEach(s => s && (s.sub = false)); this.changed(); }
   clearTable() { clearTimeout(this.tm); clearTimeout(this.dtm); this.G = null; this.draw = null; this.seats = [null, null, null, null]; this.order = []; this.changed(); }
   // someone gone from the table: let a computer play their seat until they come back
-  subFor(i) { const s = this.seats[i]; if (!this.G || !s || s.cpu || this.isOnline(i)) return; s.sub = true; this.changed(); this.step(); }
-  connect(i) { if (i < 0) return; const s = this.seats[i]; if (s && s.sub) s.sub = false; this.changed(); this.step(); }
+  subFor(i) { if (!this.isGone(i)) return; this.seats[i].sub = true; this.waitSince[i] = null; this.changed(); this.step(); }
+  connect(i) { this.staleCheck(); if (i < 0) return; const s = this.seats[i]; if (s && s.sub) s.sub = false; this.changed(); this.step(); }
   disconnect() { this.changed(); this.checkReady(); }
 
   // ---------- game ----------
@@ -355,7 +384,10 @@ class Table {
 
   // ---------- actions from a player ----------
   act(token, m) {
-    const p = this.seatOf(token), G = this.G;
+    let p = this.seatOf(token), G = this.G;
+    if (p >= 0 || m.t === 'checkin') this.lastAct = Date.now();
+    // a person a computer was covering is back as soon as they do anything
+    if (p >= 0 && this.seats[p].sub && m.t !== 'sub') { this.seats[p].sub = false; this.changed(); this.step(); if (m.t === 'back') return; }
     switch (m.t) {
       case 'checkin': return this.checkIn(token, +m.seat, m.name);
       case 'leave': return this.leave(token);
@@ -398,7 +430,7 @@ class Table {
   view(token) {
     const you = this.seatOf(token);
     const lobby = {
-      seats: this.seats.map((s, i) => s ? { name: s.name, cpu: !!s.cpu, sub: !!s.sub, online: !!(s.cpu || this.isOnline(i)), here: !!(s.cpu || this.isViewing(i)), mine: i === you } : null),
+      seats: this.seats.map((s, i) => s ? { name: s.name, cpu: !!s.cpu, sub: !!s.sub, online: !!(s.cpu || this.isOnline(i)), here: !!(s.cpu || this.isViewing(i)), gone: this.isGone(i), mine: i === you } : null),
       order: this.order, draw: this.draw, game: !!this.G, over: this.G ? this.G.over != null : false, you: you >= 0 ? you : null
     };
     const out = { lobby, game: null };
@@ -408,7 +440,7 @@ class Table {
     const tr = x => x.map(o => ({ p: R(o.p), c: o.c }));
     const ph = G.phase, b = G.bid;
     const v = {
-      seq: G.seq, names: rs(G.names), kind: rs(this.seats.map((s, i) => ({ cpu: !!(s && s.cpu), sub: !!(s && s.sub), online: !!(s && (s.cpu || this.isOnline(i))), here: !!(s && (s.cpu || this.isViewing(i))), auto: !!G.auto[i] }))),
+      seq: G.seq, names: rs(G.names), kind: rs(this.seats.map((s, i) => ({ cpu: !!(s && s.cpu), sub: !!(s && s.sub), online: !!(s && (s.cpu || this.isOnline(i))), here: !!(s && (s.cpu || this.isViewing(i))), gone: this.isGone(i), seat: i, auto: !!G.auto[i] }))),
       phase: ph, dealer: R(G.dealer),
       bid: { high: b.high, by: R(b.by), passed: rs(b.passed), turn: R(b.turn), calls: b.calls.map(([q, a]) => [R(q), a]) },
       bidder: R(G.bidder), bidAmt: G.bidAmt, trump: G.trump, turn: G.turn != null ? R(G.turn) : -1,
