@@ -47,6 +47,7 @@ main:has(#v-table.on){overflow:hidden}
 .plate{display:inline-flex;flex-direction:column;gap:0;padding:4px 10px;border-radius:12px;background:rgba(0,0,0,.28);border:2px solid transparent;transition:border-color .2s,box-shadow .2s}
 .plate.on{border-color:var(--gold);box-shadow:0 0 18px rgba(240,191,85,.45)}
 .plate b{font-size:17px}
+@media(orientation:landscape) and (max-height:520px){.game #panel:has(#unwatch){display:flex!important;flex-direction:column;left:14px;top:10px;right:auto;bottom:auto;width:auto;padding:5px;transform:none}#panel:has(#unwatch)>.btn{min-height:32px;font-size:13px;padding:3px 10px}}
 .btn.back{min-height:30px;padding:2px 8px;font-size:13px;margin-left:4px;white-space:nowrap}
 .s-left .btn.back,.s-right .btn.back{display:block;white-space:normal;width:100%;margin:3px 0 0;line-height:1.1;font-size:12px;padding:3px 2px}
 .bub{align-self:center;font:700 52px/1 "Barlow Condensed",sans-serif;background:var(--face);color:#111;border:3px solid #111;border-radius:14px;padding:4px 16px;min-width:2.2em;text-align:center;margin:3px 0;box-shadow:0 2px 6px rgba(0,0,0,.4);animation:drop .3s ease-out}
@@ -216,7 +217,7 @@ if(!token||!/^[a-zA-Z0-9]{16,64}$/.test(token)){const a='abcdefghijklmnopqrstuvw
 let ws=null,wait=500,S=null,G=null,msg='',msgT=null;
 function connect(){
   ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
-  ws.onopen=()=>{wait=500;ws.send(JSON.stringify({t:'hello',token}));sendVis();resub();conn(true)};
+  ws.onopen=()=>{wait=500;ws.send(JSON.stringify({t:'hello',token}));if(U.watch)send({t:'watch',on:true});sendVis();resub();conn(true)};
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
     if(m.t==='state')onState(m);else if(m.t==='err')say(m.msg)};
   ws.onclose=()=>{conn(false);setTimeout(connect,wait);wait=Math.min(wait*2,8000)};
@@ -228,7 +229,7 @@ function conn(ok){let b=$('#connb');if(ok){b&&b.remove();return}
 function say(t){msg=t;clearTimeout(msgT);msgT=setTimeout(()=>{msg='';renderLobby()},5000);renderLobby()}
 
 // ---------- local (this device only) ----------
-const U={pick:50,pickKey:'',showCards:false,seq:null,coach:false,confirm:null,fresh:''};
+const U={watch:false,pick:50,pickKey:'',showCards:false,seq:null,coach:false,confirm:null,fresh:''};
 try{U.coach=!!localStorage.getItem('pinCoach')}catch(e){}
 let wasGame=false;
 // ---------- turn alerts ----------
@@ -292,7 +293,7 @@ function onState(m){
 }
 
 // ---------- the table (G is this player's view: seat 0 = me, 1 left, 2 partner, 3 right) ----------
-const nm=p=>p===0?'You':esc(G.names[p]);
+const nm=p=>p===0&&!G.watch?'You':esc(G.names[p]);
 const team=p=>p%2;
 const mini=c=>`<span class="mc ${isRed(c.s)?'red':''} ${c.s===G.trump?'tr':''}">${c.r}<br>${sv(c.s)}</span>`;
 const teamMeldRaw=()=>G.tmRaw||[0,0];
@@ -318,7 +319,7 @@ function needMsg(){const bt=team(G.bidder),n=needOf(),who=bt?'Them':'Us',m=teamM
   if(n>50)return `<b>${who} can't make ${G.bidAmt}</b><span>${m} meld leaves ${n} to pull, and there are only 50 counters.</span>`;
   return `<b>${who} need ${n} counter${n===1?'':'s'}</b><span>to make ${G.bidAmt} with ${m} meld</span>`}
 function status(p){
-  const k=G.kind[p],away=k.sub?(p?'Computer playing':'Computer playing for you <button class="btn back" id="backb">I\'m back</button>'):!k.online||k.gone?'<b class="needs">Away</b>'+(p&&k.gone?` <button class="btn back" data-sub="${k.seat}">Computer plays</button>`:''):'';
+  const k=G.kind[p],away=k.sub?(p||G.watch?'Computer playing':'Computer playing for you <button class="btn back" id="backb">I\'m back</button>'):!k.online||k.gone?'<b class="needs">Away</b>'+(p&&k.gone&&!G.watch?` <button class="btn back" data-sub="${k.seat}">Computer plays</button>`:''):'';
   let s='';
   if(G.phase==='bid'){const c=G.bid.calls.filter(x=>x[0]===p).pop();s=c?'':'Waiting to bid'}
   else if(G.phase==='trump')s=p===G.bidder?'Choosing trump…':'';
@@ -355,16 +356,16 @@ function renderFelt(){
   const trick=`<div class="trick">${[0,1,2,3].map(p=>{const x=tr.find(t=>t.p===p);return `<div class="slot" style="${at[p]}">${x?cardHTML(x.c,'tabindex="-1"',(tr.indexOf(x)===wi?'win ':'')+(isFresh&&x===tr[tr.length-1]?'fresh':'')):''}</div>`}).join('')}</div>`;
   U.fresh=fk;
   const con=G.bidder>=0&&G.phase!=='bid'?`<div class="contract">Bid <b>${G.bidAmt}</b> by <b>${nm(G.bidder)}</b>${G.trump?` · Trump <b style="color:${isRed(G.trump)?'#ff8a8e':'#fff'}">${SY[G.trump]} ${SN[G.trump]}</b>`:''}<br>Counters Us ${G.cnt[0]}, Them ${G.cnt[1]}</div>`:`<div class="contract">High bid <b>${G.bid.high||'none yet'}</b>${G.bid.by>=0?' by <b>'+nm(G.bid.by)+'</b>':''}</div>`;
-  const myTurn=G.phase==='play'&&G.turn===0&&!G.lock&&!G.auto;
+  const myTurn=!G.watch&&G.phase==='play'&&G.turn===0&&!G.lock&&!G.auto;
   const myM=G.phase==='meld'?G.shown[0].cards.map(c=>c.id):[];
   const H=G.phase==='done'&&G.orig?sortHand(G.orig[0].slice(),G.trump):G.hand,half=Math.ceil(H.length/2);
   const cardsOf=arr=>arr.map((c,i)=>{const ok=myTurn&&G.legal.includes(c.id),gap=i&&arr[i-1].s!==c.s;
     return cardHTML(c,`data-id="${c.id}" ${ok?'':'disabled'}`,(ok?'legal ':'')+(myM.includes(c.id)?'inmeld ':'')+(gap?'gap':''))}).join('');
   const hand=`<div class="hrow">${cardsOf(H.slice(0,half))}</div>${H.length>half?`<div class="hrow">${cardsOf(H.slice(half))}</div>`:''}`;
-  const hint=myTurn?`<span class="hint">Your turn: raised cards are legal plays</span>`:G.phase==='play'&&!G.auto&&G.turn>0?`<span class="note">Waiting for ${nm(G.turn)}…</span>`:'';
+  const hint=G.watch?'<span class="note">Watching</span>':myTurn?`<span class="hint">Your turn: raised cards are legal plays</span>`:G.phase==='play'&&!G.auto&&G.turn>0?`<span class="note">Waiting for ${nm(G.turn)}…</span>`:'';
   F.classList.toggle('meldv',G.phase==='meld');F.classList.toggle('playing',G.phase==='play');F.classList.toggle('cardsv',G.phase==='done'&&!!U.showCards);
   F.innerHTML=seat(2)+seat(1)+seat(3)+`<div class="mid">${G.phase==='play'||G.phase==='done'?trick:''}${con}</div>`+
-   `<div class="me">${G.phase==='meld'?`<div class="mepop">${meldArea(0)}</div>`:''}<div class="mehead">${plate(0)}${hint}</div><div class="hand ${G.phase==='play'?'play':''}" style="--n:${H.length}" role="group" aria-label="Your hand, ${H.length} cards">${hand}</div></div>`;
+   `<div class="me">${G.phase==='meld'?`<div class="mepop">${meldArea(0)}</div>`:''}<div class="mehead">${plate(0)}${hint}</div><div class="hand ${G.phase==='play'?'play':''}" style="--n:${H.length}" role="group" aria-label="${G.watch?esc(G.names[0])+'\'s':'Your'} hand, ${H.length} cards">${hand}</div></div>`;
 }
 const npass=()=>G.bid.passed.reduce((a,x)=>a+x,0);
 const waitTxt=()=>G.waiting.length?`<p class="note waitn">Waiting for ${G.waiting.map(esc).join(', ')}</p>`:'';
@@ -372,6 +373,7 @@ function renderPanel(){
   const P=$('#panel');let h='';
   if(!G){P.innerHTML='';return}
   const b=G.bid;
+  if(G.watch){P.innerHTML=watchPanel();placePanel();return}
   if(G.phase==='bid'){
     const my=b.turn===0,forced=my&&npass()===3&&b.by<0;
     if(my){h+=`<div class="row"><b class="hint">Your bid:</b><div class="stepper"><button class="btn" id="dn" aria-label="Lower bid" ${U.pick<=nextMin(b.high)?'disabled':''}>−</button><output id="amt">${U.pick}</output><button class="btn" id="upb" aria-label="Raise bid" ${forced?'disabled':''}>+</button></div></div>
@@ -417,13 +419,24 @@ function renderPanel(){
   h+=`<div><h3>Table talk</h3><ol class="log" reversed>${G.log.map(l=>`<li>${esc(l)}</li>`).join('')}</ol></div>`;
   P.innerHTML=h;placePanel();
 }
+// someone without a seat looking on: what the table shows, no hand, no buttons except Stop watching
+function watchPanel(){const b=G.bid,tm=G.melds?teamMeld():[0,0],t0=[0,2].map(p=>esc(G.names[p])).join(' &amp; '),t1=[1,3].map(p=>esc(G.names[p])).join(' &amp; ');
+  let h=`<h2>Watching</h2><p class="note">Us = ${t0}. Them = ${t1}.</p>`;
+  if(G.phase==='bid')h+=`<p class="note">Waiting for ${nm(b.turn)} to bid…</p><div class="calls">${b.calls.map(([p,a])=>`<span>${nm(p)}: ${a||'pass'}</span>`).join('')}</div>`;
+  else if(G.phase==='trump')h+=`<p class="note">${nm(G.bidder)} won at ${G.bidAmt} and is choosing trump…</p>`;
+  else if(G.phase==='meld')h+=`<table class="mini"><tbody><tr><td>Us meld</td><td class="n">${tm[0]}</td></tr><tr><td>Them meld</td><td class="n">${tm[1]}</td></tr></tbody></table><div class="needwin ${team(G.bidder)?'warn':'good'}">${needMsg()}</div>${waitTxt()}`;
+  else if(G.phase==='play')h+=`<div class="pscore">Us ${tm[0]+G.cnt[0]} · Them ${tm[1]+G.cnt[1]}</div><p class="note">Trick ${Math.min(G.tricks+1,20)} of 20</p>`;
+  else if(G.phase==='done'&&G.result){const r=G.result,sg=n=>(n>0?'+':'')+n;
+    h+=`<div class="${r.res==='Made'?'good':'warn'}"><b>${team(G.bidder)?'Them':'Us'} ${r.res==='Made'?'made':'went set on'} ${G.bidAmt}</b></div><table class="mini"><tbody><tr><td>This hand</td><td class="n">Us ${sg(r.d[0])}</td><td class="n">Them ${sg(r.d[1])}</td></tr><tr><td>Game</td><td class="n">Us ${G.score[0]}</td><td class="n">Them ${G.score[1]}</td></tr></tbody></table>${G.over!=null?`<div class="good"><b>${G.over?'Them':'Us'} win the race to 250!</b></div>`:''}${waitTxt()}`}
+  h+=`<button class="btn" id="unwatch">Stop watching</button><div><h3>Table talk</h3><ol class="log" reversed>${G.log.map(l=>`<li>${esc(l)}</li>`).join('')}</ol></div>`;
+  return h}
 // sideways phone: float the action box in free table space, clear of every seat and the hand
 const LAND=matchMedia('(orientation:landscape) and (max-height:520px)');
 function placePanel(){const P=$('#panel');P.style.left=P.style.top=P.style.width='';P.classList.remove('placed');
   const mep=$('#felt .mepop');if(mep){mep.style.left='';mep.style.transform='';
     if(LAND.matches){const me=mep.parentElement.getBoundingClientRect(),pl=$('#felt .me .plate').getBoundingClientRect(),w=mep.getBoundingClientRect().width;
       const x0=pl.right+8,x1=me.right;let x=(x0+x1)/2-w/2;x=Math.max(x0,Math.min(x,x1-w));mep.style.left=(x-me.left)+'px';mep.style.transform='none'}}
-  if(!LAND.matches||!P.innerHTML||getComputedStyle(P).display==='none'||P.querySelector('#autob,#showsc,.endwin'))return;
+  if(!LAND.matches||!P.innerHTML||getComputedStyle(P).display==='none'||P.querySelector('#autob,#showsc,.endwin,#unwatch'))return;
   if(P.querySelector('#playb')){const g=P.parentElement.getBoundingClientRect(),F=$('#felt'),R=e=>e?e.getBoundingClientRect():null;
     const rs=s=>[...F.querySelectorAll(s)].map(R);const Lx=Math.max(...rs('.s-left .pw,.s-left .mpop').map(r=>r.right)),Rx=Math.min(...rs('.s-right .pw,.s-right .mpop').map(r=>r.left));
     P.style.width=Math.max(150,Math.min(240,Rx-Lx-12))+'px';const pr=P.getBoundingClientRect();
@@ -482,6 +495,7 @@ function renderLobby(){
       ${!game&&you!=null&&seats.some(s=>s&&s.cpu)?'<button class="btn" id="rmcpu">Remove the computers</button>':''}
       ${!game&&full&&!d&&you!=null?'<button class="btn pri" id="drawp">Deal for partners</button>':''}
       ${!game&&d&&d.done&&you!=null?'<button class="btn pri" id="start">Start the game</button><button class="btn" id="drawp">Deal again</button>':''}
+      ${game&&you==null?(U.watch?'<a class="btn pri" href="#table" style="text-decoration:none;display:inline-flex;align-items:center">Back to watching</a><button class="btn" id="unwatch">Stop watching</button>':'<button class="btn" id="watchb">Watch the game</button>'):''}
       ${game&&you!=null?'<a class="btn pri" href="#table" style="text-decoration:none;display:inline-flex;align-items:center">Back to the table</a>':''}
       ${!game&&you!=null?'<button class="btn" id="leave">Leave my seat</button>':''}
       ${game&&you!=null?two('endgame','End this game','Tap again to end the game'):''}
@@ -512,7 +526,7 @@ function render(){
   renderCoach();renderAlerts();renderChips();renderFelt();renderPanel();renderLobby();renderScores();
   const n=$('#myname');if(n&&typed!=null){n.value=typed;if(focused){n.focus();n.setSelectionRange(typed.length,typed.length)}}
 }
-function route(){const seated=S&&S.lobby.you!=null&&G;
+function route(){const seated=S&&(S.lobby.you!=null||U.watch)&&G;
   let v=location.hash.slice(1);if(!['lobby','table','scores'].includes(v))v=seated?'table':'lobby';
   document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
   document.querySelectorAll('.tabs a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.v===v));
@@ -527,7 +541,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.sub)return send({t:'sub',seat:+t.dataset.sub});
   if(t.dataset.confirm){U.confirm=t.dataset.confirm;renderLobby();return}
   if(t.dataset.seat!==undefined){const el=$('#myname'),n=(el&&el.value.trim())||'';if(!n){if(el){el.focus();el.placeholder='Type your name first'}return}
-    try{localStorage.setItem('pinName',n)}catch(x){}send({t:'checkin',seat:+t.dataset.seat,name:n});autoAlerts();return}
+    try{localStorage.setItem('pinName',n)}catch(x){}U.watch=false;send({t:'checkin',seat:+t.dataset.seat,name:n});autoAlerts();return}
   switch(t.id){
     case 'coachb':U.coach=!U.coach;try{localStorage.setItem('pinCoach',U.coach?'1':'')}catch(x){}renderCoach();break;
     case 'upb':U.pick=up(U.pick);renderPanel();break;
@@ -538,6 +552,8 @@ document.addEventListener('click',e=>{
     case 'playb':case 'next':case 'newg':send({t:'ready'});break;
     case 'autob':send({t:'auto'});break;
     case 'backb':send({t:'back'});break;
+    case 'watchb':U.watch=true;send({t:'watch',on:true});break;
+    case 'unwatch':U.watch=false;send({t:'watch',on:false});location.hash='lobby';break;
     case 'seecards':U.showCards=true;render();break;
     case 'showsc':U.showCards=false;render();break;
     case 'cpu':send({t:'cpu'});break;

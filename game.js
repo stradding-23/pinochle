@@ -427,11 +427,12 @@ class Table {
     } catch (e) { /* no tip */ }
     return '';
   }
-  view(token) {
-    const you = this.seatOf(token);
+  // watch: someone without a seat looking on. They see the table from seat 0, with no hand and no controls.
+  view(token, watch) {
+    const seated = this.seatOf(token), watching = seated < 0 && !!watch && !!this.G, you = watching ? 0 : seated;
     const lobby = {
       seats: this.seats.map((s, i) => s ? { name: s.name, cpu: !!s.cpu, sub: !!s.sub, online: !!(s.cpu || this.isOnline(i)), here: !!(s.cpu || this.isViewing(i)), gone: this.isGone(i), mine: i === you } : null),
-      order: this.order, draw: this.draw, game: !!this.G, over: this.G ? this.G.over != null : false, you: you >= 0 ? you : null
+      order: this.order, draw: this.draw, game: !!this.G, over: this.G ? this.G.over != null : false, you: seated >= 0 ? seated : null, watching
     };
     const out = { lobby, game: null };
     const G = this.G; if (!G || you < 0) return out;
@@ -454,8 +455,9 @@ class Table {
       hist: G.hist.map(h => ({ ...h, team: (h.team + you) % 2, meld: h.meld ? rt(h.meld) : null, cnt: h.cnt ? rt(h.cnt) : null, d: rt(h.d) })),
       log: G.log.map(T), ready: rs(G.ready), waiting: this.needReady().filter(q => !G.ready[q]).map(q => G.names[q]),
       auto: !!G.auto[you], legal: ph === 'play' && G.turn === you && !G.lock && !this.isAI(you) ? this.legal(you).map(c => c.id) : [],
-      tip: this.coachTip(you), needYou: this.needs(you)
+      tip: watching ? '' : this.coachTip(you), needYou: watching ? null : this.needs(you)
     };
+    if (watching) Object.assign(v, { watch: true, hand: [], legal: [], tip: '', needYou: null, auto: false, ready: [true, true, true, true] });
     out.game = v; return out;
   }
 }
