@@ -232,11 +232,14 @@ let wasGame=false;
 // ---------- turn alerts ----------
 // After 30 seconds idle on your turn: a short chime and a buzz (and a flashing tab title if the page is hidden).
 // Page closed or in the background: a notification from the server, for people who turned alerts on.
-const AL={on:false,key:null,title:document.title,flash:null,ac:null,toast:null};
-try{AL.on=localStorage.getItem('pinAlerts')==='1'}catch(e){}
+// alerts are on unless this device turned them off; the notification part still needs the browser's permission,
+// which is asked the first time the person taps a seat (browsers only allow asking after a tap)
+const AL={want:true,on:false,key:null,title:document.title,flash:null,ac:null,toast:null};
+try{AL.want=localStorage.getItem('pinAlerts')!=='0'}catch(e){}
 const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const pushOK='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+AL.on=AL.want&&pushOK&&Notification.permission==='granted';
 function sendVis(){send({t:'vis',v:document.visibilityState==='visible'})}
 document.addEventListener('visibilitychange',()=>{sendVis();if(!document.hidden)stopFlash()});
 document.addEventListener('pointerdown',()=>{try{if(!AL.ac)AL.ac=new (window.AudioContext||window.webkitAudioContext)();else if(AL.ac.state==='suspended')AL.ac.resume()}catch(e){}},{passive:true});
@@ -264,11 +267,16 @@ function resub(){if(AL.on&&pushOK&&Notification.permission==='granted')subscribe
 async function alertsOn(){
   if(isIOS&&!standalone)return toast('On iPhone: tap the Share button, then Add to Home Screen. Open Pinochle from your Home Screen and turn alerts on there.');
   if(!pushOK)return toast("This browser can't show alerts. While the page is open, its tab still flashes and chimes on your turn.");
-  try{await subscribe(true);AL.on=true;try{localStorage.setItem('pinAlerts','1')}catch(e){}renderAlerts();renderLobby();
+  try{await subscribe(true);AL.on=AL.want=true;try{localStorage.setItem('pinAlerts','1')}catch(e){}renderAlerts();renderLobby();
     toast("Alerts on. If you sit idle on your turn for 30 seconds while the game isn't on your screen, you'll get a notification.")}
   catch(e){toast(e.message==='denied'?'Notifications are blocked for this site. Allow them in your browser or phone settings, then try again.':e.message==='nokey'?"Alerts aren't ready on the server yet.":"Couldn't turn alerts on. Try again in a moment.")}}
 async function alertsOff(){try{const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();if(sub)await sub.unsubscribe()}catch(e){}
-  send({t:'push',sub:null});AL.on=false;try{localStorage.setItem('pinAlerts','')}catch(e){}renderAlerts();renderLobby();toast('Alerts off on this device.')}
+  send({t:'push',sub:null});AL.on=AL.want=false;try{localStorage.setItem('pinAlerts','0')}catch(e){}renderAlerts();renderLobby();toast('Alerts off on this device.')}
+// on taking a seat: turn alerts on unless this device said no (iPhone in Safari gets the Home Screen tip, once)
+function autoAlerts(){if(!AL.want||AL.on)return;
+  if(isIOS&&!standalone){try{if(localStorage.getItem('pinHint'))return;localStorage.setItem('pinHint','1')}catch(e){}
+    return toast("To get turn alerts on iPhone: tap Share, then Add to Home Screen, and play from that icon.")}
+  if(pushOK&&Notification.permission==='default')alertsOn()}
 function renderAlerts(){const el=$('#alerts');if(el)el.innerHTML=S&&S.lobby&&S.lobby.you!=null?`<button class="chip coachb" data-alert="1" aria-pressed="${AL.on}">Alerts ${AL.on?'on':'off'}</button>`:''}
 function onState(m){
   const hadGame=wasGame;S=m;G=m.game;wasGame=!!G;
@@ -517,7 +525,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.sub)return send({t:'sub',seat:+t.dataset.sub});
   if(t.dataset.confirm){U.confirm=t.dataset.confirm;renderLobby();return}
   if(t.dataset.seat!==undefined){const el=$('#myname'),n=(el&&el.value.trim())||'';if(!n){if(el){el.focus();el.placeholder='Type your name first'}return}
-    try{localStorage.setItem('pinName',n)}catch(x){}send({t:'checkin',seat:+t.dataset.seat,name:n});return}
+    try{localStorage.setItem('pinName',n)}catch(x){}send({t:'checkin',seat:+t.dataset.seat,name:n});autoAlerts();return}
   switch(t.id){
     case 'coachb':U.coach=!U.coach;try{localStorage.setItem('pinCoach',U.coach?'1':'')}catch(x){}renderCoach();break;
     case 'upb':U.pick=up(U.pick);renderPanel();break;
