@@ -61,6 +61,7 @@ table.onHand = r => {
   store.hand(r).catch(e => console.error('hand record failed:', e.message));
 };
 table.onPlayer = p => store.player(p).catch(e => console.error('player record failed:', e.message));
+table.isViewing = i => { for (const ws of clients) if (ws.readyState === 1 && ws.vis && ws.token && table.seatOf(ws.token) === i) return true; return false; };
 table.isOnline = i => { for (const ws of clients) if (ws.readyState === 1 && ws.token && table.seatOf(ws.token) === i) return true; return false; };
 
 // does this person have the game on screen right now (an open page that isn't hidden)
@@ -84,7 +85,7 @@ wss.on('connection', ws => {
       table.connect(table.seatOf(ws.token)); send(ws); return;
     }
     if (!ws.token) return;
-    if (m.t === 'vis') { ws.vis = !!m.v; if (ws.vis) push.seen(ws.token); return; }
+    if (m.t === 'vis') { const was = ws.vis; ws.vis = !!m.v; if (ws.vis) push.seen(ws.token); if (was !== ws.vis && table.seatOf(ws.token) >= 0) table.changed(); return; }
     if (m.t === 'push') { push.setSub(ws.token, m.sub || null); return; }
     const err = table.act(ws.token, m);
     if (err) ws.send(JSON.stringify({ t: 'err', msg: err }));

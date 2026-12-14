@@ -173,6 +173,7 @@ main{padding:4px 6px}.game{grid-template-columns:minmax(0,1fr);grid-template-row
 @media(orientation:landscape) and (max-height:520px){.game #panel:has(#showsc){flex-direction:row;left:12px;top:8px;max-width:none}}
 @media(max-width:600px){.game #panel:has(#showsc){flex-direction:column;left:50%;top:27%;transform:translateX(-50%);max-width:none}}
 .connb{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;background:var(--gold);color:#2a1d05;font-weight:700;padding:6px 14px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.5)}.waitn{text-align:center;font-size:13px}.lseat>.btn{font-size:12px;min-height:30px;padding:2px 8px}
+.pdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle;position:relative;top:-1px;flex:none}.pdot.here{background:#4cc274}.pdot.bg{background:#e0a93a}.pdot.off{background:#7d877f}
 .altoast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:40;max-width:min(92vw,460px);background:rgba(8,32,20,.96);border:1px solid var(--gold);border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.5)}
 #alerts{display:flex;align-items:center}
 </style>
@@ -322,8 +323,10 @@ function bubble(p){
   if(G.bidder===p)return `<span class="bub won">Bid ${G.bidAmt}${G.trump?' '+SY[G.trump]:''}</span>`;
   return '';
 }
+// presence dot beside a person's name: green = game on screen, amber = page open in the background, grey = page closed
+const pdot=(cpu,online,here)=>cpu?'':`<i class="pdot ${online?(here?'here':'bg'):'off'}" title="${online?(here?'Here':'Page in the background'):'Not connected'}" aria-label="${online?(here?'here':'page in the background'):'not connected'}"></i>`;
 function plate(p){
-  return `<div class="plate ${onTurn(p)?'on':''}"><b>${nm(p)}<span class="tm ${team(p)?'them':'us'}">${team(p)?'Them':'Us'}</span>${G.dealer===p?'<span class="dl" title="Dealer">D</span>':''}</b>${bubble(p)}<small>${p===2?'<span class="yp">Your partner · </span>':''}${status(p)}</small></div>`;
+  return `<div class="plate ${onTurn(p)?'on':''}"><b>${p?pdot(G.kind[p].cpu,G.kind[p].online,G.kind[p].here):''}${nm(p)}<span class="tm ${team(p)?'them':'us'}">${team(p)?'Them':'Us'}</span>${G.dealer===p?'<span class="dl" title="Dealer">D</span>':''}</b>${bubble(p)}<small>${p===2?'<span class="yp">Your partner · </span>':''}${status(p)}</small></div>`;
 }
 function dealtArea(p){const h=sortHand(G.orig[p].slice(),G.trump);
   return `<div class="dealt" aria-label="${esc(nm(p))}'s hand"><div class="strip">${h.slice(0,10).map(mini).join('')}</div><div class="strip">${h.slice(10).map(mini).join('')}</div></div>`}
@@ -448,7 +451,7 @@ function renderLobby(){
     const canTake=you==null&&(!s?!game:(s.cpu||!s.online));
     const sub=!s?'':s.cpu?'Computer player'+(you==null?' · tap to take this seat':''):!s.online?(game?(s.sub?'Away · computer playing':'Away'):'Away')+(you==null?' · tap if this is you':''):ord===0?'Dealer · checked in first':`Checked in ${['','2nd','3rd','4th'][ord]||''}`;
     const extra=you!=null&&game&&s&&!s.cpu&&!s.online&&!s.sub?`<button class="btn" data-sub="${i}">Let a computer play for ${esc(s.name)}</button>`:'';
-    return `<div class="lseat" style="grid-area:${['1/2','2/3','3/2','2/1'][i]}"><button class="seat ${me?'me':''} ${tm}" data-seat="${i}" ${canTake?'':'disabled'} aria-label="${COMP[i]} seat${s?', '+esc(s.name):', open'}">${s?`<b>${esc(s.name)}${me?' (you)':''}</b>`:'<b>Open seat</b>'}<small>${s?sub:you==null&&!game?'Tap to sit here':'Open'}</small>${ord===0&&!game?'<span class="dl" title="Dealer">D</span>':''}</button>${pile(i)}${extra}</div>`};
+    return `<div class="lseat" style="grid-area:${['1/2','2/3','3/2','2/1'][i]}"><button class="seat ${me?'me':''} ${tm}" data-seat="${i}" ${canTake?'':'disabled'} aria-label="${COMP[i]} seat${s?', '+esc(s.name):', open'}">${s?`<b>${me?'':pdot(s.cpu,s.online,s.here)}${esc(s.name)}${me?' (you)':''}</b>`:'<b>Open seat</b>'}<small>${s?sub:you==null&&!game?'Tap to sit here':'Open'}</small>${ord===0&&!game?'<span class="dl" title="Dealer">D</span>':''}</button>${pile(i)}${extra}</div>`};
   const nOpen=seats.filter(x=>!x).length;
   const mid=game?`Game in progress<br><small>${you!=null?'<a href="#table" style="color:var(--gold)">Back to the table</a>':'Take a computer seat to join in'}</small>`
     :!full?`Waiting for players…<br><small>${nOpen} seat${nOpen===1?'':'s'} open</small>`
