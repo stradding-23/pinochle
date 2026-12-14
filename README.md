@@ -27,6 +27,14 @@ Open http://localhost:3000. `npm test` plays a few whole games against the engin
 - Hands a computer played for someone who was away don't count for them.
 - Works with no saving set up (only hands since the last restart) and with an empty or unreachable database (shows "No ratings yet").
 
+## Turn alerts
+If someone sits idle on their turn for 30 seconds, the game nudges them:
+- Page open: a short chime and a buzz on phones that support it, plus a flashing tab title if the page is in the background.
+- Page closed or in the background: a notification, for anyone who tapped **Alerts** (top bar) or **Alert me on my turn** (Lobby). One alert per wait, and no more until they come back to the game.
+- iPhone and iPad: notifications only work when the game is opened from the Home Screen (Share, Add to Home Screen) and alerts are turned on there. Android and computer browsers work straight from the page.
+
+The server makes its push keys on first start and keeps them with the saved games, so there's nothing to set up. To pin your own keys, set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (from `npx web-push generate-vapid-keys`).
+
 ## Saving games (optional)
 
 With no settings the table lives in memory, and a server restart starts fresh.

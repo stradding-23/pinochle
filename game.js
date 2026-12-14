@@ -321,6 +321,15 @@ class Table {
     } catch (e) { console.error('hand record failed:', e.message); }
     this.changed();
   }
+  // what the game is waiting for this person to do right now (null if nothing): used for turn alerts
+  needs(p) {
+    const G = this.G; if (!G || !this.isHuman(p) || this.isAI(p) || G.over != null && G.phase !== 'done') return null;
+    if (G.phase === 'bid' && G.bid.turn === p) return 'bid';
+    if (G.phase === 'trump' && G.bidder === p) return 'trump';
+    if (G.phase === 'play' && G.turn === p && !G.lock) return 'play';
+    if ((G.phase === 'meld' || G.phase === 'done') && !G.ready[p] && this.needReady().includes(p)) return G.phase;
+    return null;
+  }
   // everyone at the table (connected, not covered by a computer) taps to move on from meld and from the hand result
   needReady() { return [0, 1, 2, 3].filter(p => this.isHuman(p) && this.isOnline(p) && !this.seats[p].sub); }
   setReady(p) { const G = this.G; if (!G || !(G.phase === 'meld' || G.phase === 'done')) return; G.ready[p] = true; this.changed(); this.checkReady(); }
@@ -412,7 +421,7 @@ class Table {
       hist: G.hist.map(h => ({ ...h, team: (h.team + you) % 2, meld: h.meld ? rt(h.meld) : null, cnt: h.cnt ? rt(h.cnt) : null, d: rt(h.d) })),
       log: G.log.map(T), ready: rs(G.ready), waiting: this.needReady().filter(q => !G.ready[q]).map(q => G.names[q]),
       auto: !!G.auto[you], legal: ph === 'play' && G.turn === you && !G.lock && !this.isAI(you) ? this.legal(you).map(c => c.id) : [],
-      tip: this.coachTip(you)
+      tip: this.coachTip(you), needYou: this.needs(you)
     };
     out.game = v; return out;
   }

@@ -8,15 +8,17 @@ const { WebSocketServer } = require('ws');
 const { Table } = require('./game');
 const store = require('./store');
 const rating = require('./rating');
+const push = require('./push');
 
 const PORT = process.env.PORT || 3000;
 const PUB = path.join(__dirname, 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+const TYPES = { '.webmanifest': 'application/manifest+json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok'); }
   if (url.pathname === '/api/ratings') return ratingsApi(res);
+  if (url.pathname === '/api/push-key') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' }); return res.end(JSON.stringify({ key: push.publicKey() || null })); }
   let p = decodeURIComponent(url.pathname); if (p === '/') p = '/index.html'; if (p === '/ratings') p = '/ratings.html';
   const file = path.normalize(path.join(PUB, p));
   if (!file.startsWith(PUB + path.sep)) { res.writeHead(403); return res.end(); }
@@ -49,6 +51,7 @@ let saveTimer = null;
 const table = new Table(() => {
   // send each person their own view (their hand only), and save the table a moment later
   for (const ws of clients) send(ws);
+  push.check(table, viewing);
   clearTimeout(saveTimer); saveTimer = setTimeout(() => store.save(table.toJSON()).catch(e => console.error('save failed:', e.message)), store.debounce);
 });
 table.onHand = r => {
@@ -60,13 +63,16 @@ table.onHand = r => {
 table.onPlayer = p => store.player(p).catch(e => console.error('player record failed:', e.message));
 table.isOnline = i => { for (const ws of clients) if (ws.readyState === 1 && ws.token && table.seatOf(ws.token) === i) return true; return false; };
 
+// does this person have the game on screen right now (an open page that isn't hidden)
+function viewing(token) { for (const ws of clients) if (ws.readyState === 1 && ws.token === token && ws.vis) return true; return false; }
+
 function send(ws) {
   if (ws.readyState !== 1) return;
   ws.send(JSON.stringify({ t: 'state', ...table.view(ws.token) }));
 }
 
 wss.on('connection', ws => {
-  ws.token = null; ws.alive = true;
+  ws.token = null; ws.alive = true; ws.vis = true;
   clients.add(ws);
   ws.on('pong', () => { ws.alive = true; });
   ws.on('message', raw => {
@@ -78,6 +84,8 @@ wss.on('connection', ws => {
       table.connect(table.seatOf(ws.token)); send(ws); return;
     }
     if (!ws.token) return;
+    if (m.t === 'vis') { ws.vis = !!m.v; if (ws.vis) push.seen(ws.token); return; }
+    if (m.t === 'push') { push.setSub(ws.token, m.sub || null); return; }
     const err = table.act(ws.token, m);
     if (err) ws.send(JSON.stringify({ t: 'err', msg: err }));
   });
@@ -87,7 +95,7 @@ wss.on('connection', ws => {
 // drop dead connections so a player shows as away
 setInterval(() => { for (const ws of clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; try { ws.ping(); } catch { } } }, 30000);
 
-store.load().then(data => {
+push.init().then(() => store.load()).then(data => {
   if (data) { table.load(data); console.log('Loaded the saved table.'); }
 }).catch(e => console.error('load failed:', e.message)).finally(() => {
   server.listen(PORT, () => console.log(`Pinochle table on http://localhost:${PORT} (saving: ${store.kind})`));
