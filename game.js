@@ -19,6 +19,7 @@ class Table {
     this.draw = null;                      // dummy deal for partners
     this.G = null;                         // the game
     this.isOnline = () => false;           // set by the server: does this seat have an open connection
+    this.isViewing = () => false;          // set by the server: is that page on screen (not in the background)
     this.tm = null; this.dtm = null;
   }
 
@@ -397,7 +398,7 @@ class Table {
   view(token) {
     const you = this.seatOf(token);
     const lobby = {
-      seats: this.seats.map((s, i) => s ? { name: s.name, cpu: !!s.cpu, sub: !!s.sub, online: !!(s.cpu || this.isOnline(i)), mine: i === you } : null),
+      seats: this.seats.map((s, i) => s ? { name: s.name, cpu: !!s.cpu, sub: !!s.sub, online: !!(s.cpu || this.isOnline(i)), here: !!(s.cpu || this.isViewing(i)), mine: i === you } : null),
       order: this.order, draw: this.draw, game: !!this.G, over: this.G ? this.G.over != null : false, you: you >= 0 ? you : null
     };
     const out = { lobby, game: null };
@@ -407,7 +408,7 @@ class Table {
     const tr = x => x.map(o => ({ p: R(o.p), c: o.c }));
     const ph = G.phase, b = G.bid;
     const v = {
-      seq: G.seq, names: rs(G.names), kind: rs(this.seats.map((s, i) => ({ cpu: !!(s && s.cpu), sub: !!(s && s.sub), online: !!(s && (s.cpu || this.isOnline(i))), auto: !!G.auto[i] }))),
+      seq: G.seq, names: rs(G.names), kind: rs(this.seats.map((s, i) => ({ cpu: !!(s && s.cpu), sub: !!(s && s.sub), online: !!(s && (s.cpu || this.isOnline(i))), here: !!(s && (s.cpu || this.isViewing(i))), auto: !!G.auto[i] }))),
       phase: ph, dealer: R(G.dealer),
       bid: { high: b.high, by: R(b.by), passed: rs(b.passed), turn: R(b.turn), calls: b.calls.map(([q, a]) => [R(q), a]) },
       bidder: R(G.bidder), bidAmt: G.bidAmt, trump: G.trump, turn: G.turn != null ? R(G.turn) : -1,
