@@ -69,11 +69,11 @@ function viewing(token) { for (const ws of clients) if (ws.readyState === 1 && w
 
 function send(ws) {
   if (ws.readyState !== 1) return;
-  ws.send(JSON.stringify({ t: 'state', ...table.view(ws.token) }));
+  ws.send(JSON.stringify({ t: 'state', ...table.view(ws.token, ws.watch) }));
 }
 
 wss.on('connection', ws => {
-  ws.token = null; ws.alive = true; ws.vis = true;
+  ws.token = null; ws.alive = true; ws.vis = true; ws.watch = false;
   clients.add(ws);
   ws.on('pong', () => { ws.alive = true; });
   ws.on('message', raw => {
@@ -86,6 +86,7 @@ wss.on('connection', ws => {
     }
     if (!ws.token) return;
     if (m.t === 'vis') { const was = ws.vis; ws.vis = !!m.v; if (ws.vis) push.seen(ws.token); if (was !== ws.vis && table.seatOf(ws.token) >= 0) { if (ws.vis) table.connect(table.seatOf(ws.token)); else table.changed(); } return; }
+    if (m.t === 'watch') { ws.watch = !!m.on; send(ws); return; }
     if (m.t === 'push') { push.setSub(ws.token, m.sub || null); return; }
     const err = table.act(ws.token, m);
     if (err) ws.send(JSON.stringify({ t: 'err', msg: err }));
