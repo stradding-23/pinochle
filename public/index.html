@@ -471,8 +471,8 @@ function renderLobby(){
   const st=i=>{const s=seats[i],me=i===you,ord=LB.order.indexOf(i);
     const tm=d&&d.done?(d.jacks.includes(i)?'us':'them'):'';
     // you can sit in an open seat, take a computer's seat, or take back your own seat from another device
-    const canTake=you==null&&(!s?!game:(s.cpu||!s.online));
-    const sub=!s?'':s.cpu?'Computer player'+(you==null?' · tap to take this seat':''):s.sub&&game?'Away · computer playing'+(you==null&&!s.online?' · tap if this is you':''):!s.online||s.gone?(game?(s.sub?'Away · computer playing':'Away'):'Away')+(you==null?' · tap if this is you':''):ord===0?'Dealer · checked in first':`Checked in ${['','2nd','3rd','4th'][ord]||''}`;
+    const canTake=you==null&&(!s?!game:true);
+    const sub=!s?'':s.cpu?'Computer player'+(you==null?' · tap to take this seat':''):s.sub&&game?'Away · computer playing'+(you==null&&!s.online?' · tap if this is you':''):!s.online||s.gone?(game?(s.sub?'Away · computer playing':'Away'):'Away')+(you==null?' · tap if this is you':''):(ord===0?'Dealer · checked in first':`Checked in ${['','2nd','3rd','4th'][ord]||''}`)+(you==null?' · tap if this is you':'');
     const extra=you!=null&&game&&s&&s.gone?`<button class="btn" data-sub="${i}">Let a computer play for ${esc(s.name)}</button>`:'';
     return `<div class="lseat" style="grid-area:${['1/2','2/3','3/2','2/1'][i]}"><button class="seat ${me?'me':''} ${tm}" data-seat="${i}" ${canTake?'':'disabled'} aria-label="${COMP[i]} seat${s?', '+esc(s.name):', open'}">${s?`<b>${me?'':pdot(s.cpu,s.online,s.here)}${esc(s.name)}${me?' (you)':''}</b>`:'<b>Open seat</b>'}<small>${s?sub:you==null&&!game?'Tap to sit here':'Open'}</small>${ord===0&&!game?'<span class="dl" title="Dealer">D</span>':''}</button>${pile(i)}${extra}</div>`};
   const nOpen=seats.filter(x=>!x).length;
@@ -499,7 +499,7 @@ function renderLobby(){
       ${game&&you!=null?'<a class="btn pri" href="#table" style="text-decoration:none;display:inline-flex;align-items:center">Back to the table</a>':''}
       ${!game&&you!=null?'<button class="btn" id="leave">Leave my seat</button>':''}
       ${game&&you!=null?two('endgame','End this game','Tap again to end the game'):''}
-      ${you!=null?two('clear','Clear the table','Tap again: everyone loses their seat'):''}</div>
+      ${you!=null||seats.some(Boolean)?two('clear','Reset the table','Tap again: clears every seat and the game'):''}</div>
     ${!game&&d&&d.done?'<p class="note">Partners will sit across from each other when the game starts.</p>':''}</div></div>
    <div class="card2"><h3>House rules</h3><ul class="rules">
      <li>80-card deck: A, 10, K, Q, J ×4 in each suit. A beats 10 beats K beats Q beats J.</li>

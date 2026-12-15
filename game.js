@@ -95,8 +95,8 @@ class Table {
       this.seats[i] = { name, cpu: false, token, sub: false }; this.player(this.seats[i]);
       if (this.G) { this.G.names[i] = name; this.G.auto[i] = false; }
       if (!this.order.includes(i)) this.order.push(i);
-    } else if (!this.isOnline(i) && s.name.toLowerCase() === name.toLowerCase()) {
-      // same person coming back on another device
+    } else if (s.name.toLowerCase() === name.toLowerCase()) {
+      // same person coming back on another device (or the Home Screen app, which keeps its own storage): the seat moves to this device
       s.token = token; s.sub = false; this.player(s);
     } else return 'That seat is taken.';
     this.changed(); this.step(); return null;
@@ -396,7 +396,7 @@ class Table {
       case 'drawp': if (p >= 0) this.dealForPartners(); return;
       case 'start': if (p >= 0) this.startGame(); return;
       case 'endgame': if (p >= 0) this.endGame(); return;
-      case 'clear': if (p >= 0) this.clearTable(); return;
+      case 'clear': this.clearTable(); return; // anyone can reset a stuck table (two taps on the page)
       case 'sub': if (p >= 0) this.subFor(+m.seat); return;
     }
     if (p < 0 || !G) return;
