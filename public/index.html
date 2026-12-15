@@ -418,7 +418,7 @@ function renderPanel(){
       <tr class="tot"><td>This hand</td><td class="n">${sg(r.d[0])}</td><td class="n">${sg(r.d[1])}</td></tr>
       <tr class="tot gt"><td>Game total</td><td class="n">${G.score[0]}</td><td class="n">${G.score[1]}</td></tr></tbody></table>
       ${G.u20&&r.res!=='Set, no marriage'?[0,1].filter(t=>G.u20[t]&&t!==bt).map(t=>`<div class="endnote">${t?'Them':'Us'}: under 20 counters, no points${set?' except the bid':''}.</div>`).join(''):''}
-      ${G.over!=null?`<div class="${G.over?'warn':'good'}"><b>${G.over?'Them':'Us'} win the race to 250!</b></div>`:''}<button class="btn pri big-act" id="${nx}" ${G.ready[0]?'disabled':''}>${lbl}</button>${G.ready[0]?waitTxt():''}${G.orig?'<button class="btn" id="seecards">See everyone\'s cards</button>':''}</div>`;
+      ${G.over!=null?`<div class="${G.over?'warn':'good'}"><b>${G.over?'Them':'Us'} win the race to 250!</b></div>`:''}<button class="btn pri big-act" id="${nx}" ${G.ready[0]?'disabled':''}>${lbl}</button>${G.ready[0]?waitTxt():''}${G.over!=null?'<button class="btn big-act" id="tolobby">Return to lobby</button>':''}${G.orig?'<button class="btn" id="seecards">See everyone\'s cards</button>':''}</div>`;
   }
   h+=`<div><h3>Table talk</h3><ol class="log" reversed>${G.log.map(l=>`<li>${esc(l)}</li>`).join('')}</ol></div>`;
   P.innerHTML=h;placePanel();
@@ -480,18 +480,19 @@ function whoList(seats,you){
   return `<div class="who"><h3>Checked in</h3><ul>${rows||'<li><span>Nobody yet</span></li>'}</ul>${extra?`<p class="note">${extra}</p>`:''}${lookers}</div>`}
 function renderLobby(){
   if(!S){$('#v-lobby').innerHTML='<p class="note">Connecting…</p>';return}
-  const LB=S.lobby,seats=LB.seats,you=LB.you,full=seats.every(Boolean),d=LB.draw,dealer=LB.order[0],game=LB.game;
+  const LB=S.lobby,seats=LB.seats,you=LB.you,full=seats.every(Boolean),d=LB.draw,dealer=d&&d.keep&&d.dealer!=null?d.dealer:LB.order[0],game=LB.game;
   const pile=i=>{if(!d)return '';const cs=d.dealt[i];if(!cs.length)return '';const c=cs[cs.length-1];
     return `<span class="dpile ${d.jacks.includes(i)?'jk':''}">${cardHTML(c,'tabindex="-1" disabled')}${cs.length>1?`<small>${cs.length} cards</small>`:''}</span>`};
   const st=i=>{const s=seats[i],me=i===you,ord=LB.order.indexOf(i);
     const tm=d&&d.done?(d.jacks.includes(i)?'us':'them'):'';
     // you can sit in an open seat, take a computer's seat, or take back your own seat from another device
     const canTake=you==null&&(!s?!game:true);
-    const sub=!s?'':s.cpu?'Computer player'+(you==null?' · tap to take this seat':''):s.sub&&game?'Away · computer playing'+(you==null&&!s.online?' · tap if this is you':''):!s.online||s.gone?(game?(s.sub?'Away · computer playing':'Away'):'Away')+(you==null?' · tap if this is you':''):(ord===0?'Dealer · checked in first':`Checked in ${['','2nd','3rd','4th'][ord]||''}`)+(you==null?' · tap if this is you':'');
+    const sub=!s?'':s.cpu?'Computer player'+(you==null?' · tap to take this seat':''):s.sub&&game?'Away · computer playing'+(you==null&&!s.online?' · tap if this is you':''):!s.online||s.gone?(game?(s.sub?'Away · computer playing':'Away'):'Away')+(you==null?' · tap if this is you':''):(i===dealer?(d&&d.keep?'Deals first':'Dealer · checked in first'):`Checked in ${['','2nd','3rd','4th'][ord]||''}`)+(you==null?' · tap if this is you':'');
     const extra=you!=null&&game&&s&&s.gone?`<button class="btn" data-sub="${i}">Let a computer play for ${esc(s.name)}</button>`:'';
-    return `<div class="lseat" style="grid-area:${['1/2','2/3','3/2','2/1'][i]}"><button class="seat ${me?'me':''} ${tm}" data-seat="${i}" ${canTake?'':'disabled'} aria-label="${COMP[i]} seat${s?', '+esc(s.name):', open'}">${s?`<b>${me?'':pdot(s.cpu,s.online,s.here)}${esc(s.name)}${me?' (you)':''}</b>`:'<b>Open seat</b>'}<small>${s?sub:you==null&&!game?'Tap to sit here':'Open'}</small>${ord===0&&!game?'<span class="dl" title="Dealer">D</span>':''}</button>${pile(i)}${extra}</div>`};
+    return `<div class="lseat" style="grid-area:${['1/2','2/3','3/2','2/1'][i]}"><button class="seat ${me?'me':''} ${tm}" data-seat="${i}" ${canTake?'':'disabled'} aria-label="${COMP[i]} seat${s?', '+esc(s.name):', open'}">${s?`<b>${me?'':pdot(s.cpu,s.online,s.here)}${esc(s.name)}${me?' (you)':''}</b>`:'<b>Open seat</b>'}<small>${s?sub:you==null&&!game?'Tap to sit here':'Open'}</small>${i===dealer&&!game?'<span class="dl" title="Dealer">D</span>':''}</button>${pile(i)}${extra}</div>`};
   const nOpen=seats.filter(x=>!x).length;
   const mid=game?`Game in progress<br><small>${you!=null?'<a href="#table" style="color:var(--gold)">Back to the table</a>':'Take a computer seat to join in'}</small>`
+    :d&&d.keep&&!full?`Winners keep their seats:<br><b>${esc(seats[d.jacks[0]]?seats[d.jacks[0]].name:'Open')} &amp; ${esc(seats[d.jacks[1]]?seats[d.jacks[1]].name:'Open')}</b><br><small>Pick an open seat to play them.</small>`
     :!full?`Waiting for players…<br><small>${nOpen} seat${nOpen===1?'':'s'} open</small>`
     :!d?`Everyone's in.<br><small>${esc(seats[dealer].name)} deals for partners.</small>`
     :!d.done?`Dealing for partners…<br><small>The two players who get a jack are partners.</small>`
@@ -510,7 +511,7 @@ function renderLobby(){
       ${!game&&!full&&you!=null?'<button class="btn pri" id="cpu">Fill open seats with computers</button>':''}
       ${!game&&you!=null&&seats.some(s=>s&&s.cpu)?'<button class="btn" id="rmcpu">Remove the computers</button>':''}
       ${!game&&full&&!d&&you!=null?'<button class="btn pri" id="drawp">Deal for partners</button>':''}
-      ${!game&&d&&d.done&&you!=null?'<button class="btn pri" id="start">Start the game</button><button class="btn" id="drawp">Deal again</button>':''}
+      ${!game&&d&&d.done&&full&&you!=null?'<button class="btn pri" id="start">Start the game</button>'+(d.keep?'':'<button class="btn" id="drawp">Deal again</button>'):''}
       ${game&&you==null?(U.watch?'<a class="btn pri" href="#table" style="text-decoration:none;display:inline-flex;align-items:center">Back to watching</a><button class="btn" id="unwatch">Stop watching</button>':'<button class="btn" id="watchb">Watch the game</button>'):''}
       ${game&&you!=null?'<a class="btn pri" href="#table" style="text-decoration:none;display:inline-flex;align-items:center">Back to the table</a>':''}
       ${!game&&you!=null?'<button class="btn" id="leave">Leave my seat</button>':''}
@@ -568,6 +569,7 @@ document.addEventListener('click',e=>{
     case 'playb':case 'next':case 'newg':send({t:'ready'});break;
     case 'autob':send({t:'auto'});break;
     case 'backb':send({t:'back'});break;
+    case 'tolobby':send({t:'lobby'});break;
     case 'watchb':U.watch=true;send({t:'watch',on:true});break;
     case 'unwatch':U.watch=false;send({t:'watch',on:false});location.hash='lobby';break;
     case 'seecards':U.showCards=true;render();break;

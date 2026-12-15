@@ -89,7 +89,7 @@ class Table {
     }
     if (!s) {
       if (this.G) return 'That seat is not in the game.';
-      this.seats[i] = { name, cpu: false, token, sub: false }; this.order.push(i); this.draw = null; this.player(this.seats[i]);
+      this.seats[i] = { name, cpu: false, token, sub: false }; this.order.push(i); this.keepDraw(); this.player(this.seats[i]);
     } else if (s.cpu) {
       // a real person takes over a computer seat (in the lobby or mid-game)
       this.seats[i] = { name, cpu: false, token, sub: false }; this.player(this.seats[i]);
@@ -103,7 +103,7 @@ class Table {
   }
   leave(token) {
     const i = this.seatOf(token); if (i < 0 || this.G) return;
-    this.seats[i] = null; this.order = this.order.filter(x => x !== i); this.draw = null; clearTimeout(this.dtm);
+    this.seats[i] = null; this.order = this.order.filter(x => x !== i); this.keepDraw(); clearTimeout(this.dtm);
     this.changed();
   }
   fillCpu() {
@@ -112,11 +112,11 @@ class Table {
       while (this.seats.some(s => s && s.name === 'Computer ' + k)) k++;
       this.seats[i] = { name: 'Computer ' + k, cpu: true, token: null, sub: false }; this.order.push(i);
     }
-    this.draw = null; this.changed();
+    this.keepDraw(); this.changed();
   }
   removeCpu(i) {
     if (this.G || !this.seats[i] || !this.seats[i].cpu) return;
-    this.seats[i] = null; this.order = this.order.filter(x => x !== i); this.draw = null; this.changed();
+    this.seats[i] = null; this.order = this.order.filter(x => x !== i); this.keepDraw(); this.changed();
   }
   // a dummy deal picks partners: deal one card at a time to the left, starting left of the dealer;
   // a player dealt a jack is skipped until a second player gets one; the two jack holders are partners
@@ -144,7 +144,21 @@ class Table {
     seat.forEach((o, ns) => idx[o] = ns);
     this.seats = seat.map(o => this.seats[o]);
     this.order = this.order.map(o => idx[o]); this.draw = null;
-    this.newGame(this.order[0]);
+    this.newGame(d.dealer != null ? d.dealer : this.order[0]);
+  }
+  // a seat change in the lobby undoes the dummy deal, except after a game: then the winners keep their seats (no new deal)
+  keepDraw() { if (!(this.draw && this.draw.keep)) this.draw = null; }
+  // after a game: back to the lobby. The winning team stays put as partners; the losing team's seats open up for anyone.
+  // The deal keeps going round: the next dealer is the one who would have dealt the next hand.
+  backToLobby() {
+    const G = this.G; if (!G || G.over == null) return;
+    const w = G.over, dealer = (G.dealer + 1) % 4;
+    clearTimeout(this.tm);
+    this.seats = this.seats.map((s, i) => i % 2 === w && s ? { ...s, sub: false } : null);
+    this.order = this.order.filter(i => this.seats[i]);
+    this.G = null;
+    this.draw = { dealt: [[], [], [], []], jacks: [w, w + 2], done: true, keep: true, dealer };
+    this.changed();
   }
   endGame() { clearTimeout(this.tm); this.G = null; this.draw = null; this.seats.forEach(s => s && (s.sub = false)); this.changed(); }
   clearTable() { clearTimeout(this.tm); clearTimeout(this.dtm); this.G = null; this.draw = null; this.seats = [null, null, null, null]; this.order = []; this.changed(); }
@@ -396,7 +410,8 @@ class Table {
       case 'drawp': if (p >= 0) this.dealForPartners(); return;
       case 'start': if (p >= 0) this.startGame(); return;
       case 'endgame': if (p >= 0) this.endGame(); return;
-      case 'clear': this.clearTable(); return; // anyone can reset a stuck table (two taps on the page)
+      case 'clear': this.clearTable(); return;
+      case 'lobby': if (p >= 0) this.backToLobby(); return; // anyone can reset a stuck table (two taps on the page)
       case 'sub': if (p >= 0) this.subFor(+m.seat); return;
     }
     if (p < 0 || !G) return;
