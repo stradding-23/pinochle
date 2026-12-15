@@ -218,12 +218,15 @@ if(!token||!/^[a-zA-Z0-9]{16,64}$/.test(token)){const a='abcdefghijklmnopqrstuvw
 let ws=null,wait=500,S=null,G=null,msg='',msgT=null;
 function connect(){
   ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
-  ws.onopen=()=>{wait=500;ws.send(JSON.stringify({t:'hello',token}));if(U.watch)send({t:'watch',on:true});sendVis();resub();conn(true)};
+  ws.onopen=()=>{wait=500;ws.send(JSON.stringify({t:'hello',token}));sendName();if(U.watch)send({t:'watch',on:true});sendVis();resub();conn(true)};
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
     if(m.t==='state')onState(m);else if(m.t==='err')say(m.msg)};
   ws.onclose=()=>{conn(false);setTimeout(connect,wait);wait=Math.min(wait*2,8000)};
 }
 const send=m=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(m))};
+// tell the table the name this person typed (shown to others as "looking on" until they take a seat)
+function sendName(){const el=document.getElementById('myname');let n=el?el.value.trim():'';if(!n)try{n=localStorage.getItem('pinName')||''}catch(e){}send({t:'iam',name:n})}
+let nameT=null;document.addEventListener('input',e=>{if(e.target.id==='myname'){clearTimeout(nameT);nameT=setTimeout(sendName,700)}});
 setInterval(()=>send({t:'ping'}),25000); // keeps the free server awake while the page is open
 function conn(ok){let b=$('#connb');if(ok){b&&b.remove();return}
   if(!b){b=document.createElement('div');b.id='connb';b.className='connb';document.body.appendChild(b)}b.textContent=S?'Reconnecting to the table…':'Waking up the table… this can take up to a minute.'}
@@ -467,11 +470,14 @@ function renderChips(){const sc=G?G.score:[0,0];
 // who is checked in, and whether each person is here right now (game on screen), has it in the background, or isn't connected
 function whoList(seats,you){
   const ppl=seats.map((s,i)=>s&&!s.cpu?{s,i}:null).filter(Boolean),cpu=seats.filter(s=>s&&s.cpu).length,open=seats.filter(s=>!s).length;
-  if(!ppl.length&&!cpu)return '';
+  const L=S.lobby.lookers||{names:[],others:0};
+  const look=L.names.map(o=>`<li><i class="pdot ${o.here?'here':'bg'}" aria-hidden="true"></i><b>${esc(o.name)}</b><span>${o.watch?'Watching the game':'Not checked in'}</span></li>`).join('');
+  const lookers=look||L.others?`<h3>Looking on</h3>${look?`<ul>${look}</ul>`:''}${L.others?`<p class="note">${look?'and ':''}${L.others} ${L.others===1?'person':'people'} without a name yet</p>`:''}`:'';
+  if(!ppl.length&&!cpu)return lookers?`<div class="who">${lookers}</div>`:'';
   const st=x=>x.i===you?['here','Ready (you)']:x.s.sub?['bg','Away · computer playing']:!x.s.online?['off','Not connected']:x.s.here?['here','Ready']:['bg','Page in the background'];
   const rows=ppl.map(x=>{const[k,t]=st(x);return `<li><i class="pdot ${k}" aria-hidden="true"></i><b>${esc(x.s.name)}</b><span>${t}</span></li>`}).join('');
   const extra=[cpu?`${cpu} computer${cpu===1?'':'s'}`:'',open?`${open} seat${open===1?'':'s'} open`:''].filter(Boolean).join(' · ');
-  return `<div class="who"><h3>Checked in</h3><ul>${rows||'<li><span>Nobody yet</span></li>'}</ul>${extra?`<p class="note">${extra}</p>`:''}</div>`}
+  return `<div class="who"><h3>Checked in</h3><ul>${rows||'<li><span>Nobody yet</span></li>'}</ul>${extra?`<p class="note">${extra}</p>`:''}${lookers}</div>`}
 function renderLobby(){
   if(!S){$('#v-lobby').innerHTML='<p class="note">Connecting…</p>';return}
   const LB=S.lobby,seats=LB.seats,you=LB.you,full=seats.every(Boolean),d=LB.draw,dealer=LB.order[0],game=LB.game;
