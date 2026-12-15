@@ -160,7 +160,13 @@ class Table {
     this.draw = { dealt: [[], [], [], []], jacks: [w, w + 2], done: true, keep: true, dealer };
     this.changed();
   }
-  endGame() { clearTimeout(this.tm); this.G = null; this.draw = null; this.seats.forEach(s => s && (s.sub = false)); this.changed(); }
+  // end a game part way: everyone keeps their seat and partner, the unfinished game's score is dropped (finished hands stay recorded)
+  endGame() {
+    const G = this.G; if (!G) return;
+    clearTimeout(this.tm); this.G = null; this.seats.forEach(s => s && (s.sub = false));
+    this.draw = { dealt: [[], [], [], []], jacks: [0, 2], done: true, keep: true, dealer: (G.dealer + 1) % 4 };
+    this.changed();
+  }
   clearTable() { clearTimeout(this.tm); clearTimeout(this.dtm); this.G = null; this.draw = null; this.seats = [null, null, null, null]; this.order = []; this.changed(); }
   // someone gone from the table: let a computer play their seat until they come back
   subFor(i) { if (!this.isGone(i)) return; this.seats[i].sub = true; this.waitSince[i] = null; this.changed(); this.step(); }

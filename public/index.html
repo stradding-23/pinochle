@@ -49,6 +49,7 @@ main:has(#v-table.on){overflow:hidden}
 .plate b{font-size:17px}
 @media(orientation:landscape) and (max-height:520px){.game #panel:has(#unwatch){display:flex!important;flex-direction:column;left:14px;top:10px;right:auto;bottom:auto;width:auto;padding:5px;transform:none}#panel:has(#unwatch)>.btn{min-height:32px;font-size:13px;padding:3px 10px}}
 .who h3{margin:10px 0 4px;font-size:16px}.who ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}.who li{display:flex;align-items:center;gap:8px;font-size:16px}.who li span{color:var(--mute);font-size:14px}.who .note{margin:4px 0 0}
+#alerts{display:flex;gap:6px;align-items:center}.endc.on{background:#7a1f26;color:#fff;border-color:#fff}
 .btn.back{min-height:30px;padding:2px 8px;font-size:13px;margin-left:4px;white-space:nowrap}
 .s-left .btn.back,.s-right .btn.back{display:block;white-space:normal;width:100%;margin:3px 0 0;line-height:1.1;font-size:12px;padding:3px 2px}
 .bub{align-self:center;font:700 52px/1 "Barlow Condensed",sans-serif;background:var(--face);color:#111;border:3px solid #111;border-radius:14px;padding:4px 16px;min-width:2.2em;text-align:center;margin:3px 0;box-shadow:0 2px 6px rgba(0,0,0,.4);animation:drop .3s ease-out}
@@ -179,7 +180,7 @@ main{padding:4px 6px}.game{grid-template-columns:minmax(0,1fr);grid-template-row
 .connb{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;background:var(--gold);color:#2a1d05;font-weight:700;padding:6px 14px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.5)}.waitn{text-align:center;font-size:13px}.lseat>.btn{font-size:12px;min-height:30px;padding:2px 8px}
 .pdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle;position:relative;top:-1px;flex:none}.pdot.here{background:#4cc274}.pdot.bg{background:#e0a93a}.pdot.off{background:#7d877f}
 .altoast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:40;max-width:min(92vw,460px);background:rgba(8,32,20,.96);border:1px solid var(--gold);border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.5)}
-#alerts{display:flex;align-items:center}
+#alerts{display:flex;align-items:center;gap:6px}
 </style>
 </head>
 <body>
@@ -284,7 +285,10 @@ function autoAlerts(){if(!AL.want||AL.on)return;
   if(isIOS&&!standalone){try{if(localStorage.getItem('pinHint'))return;localStorage.setItem('pinHint','1')}catch(e){}
     return toast("To get turn alerts on iPhone: tap Share, then Add to Home Screen, and play from that icon.")}
   if(pushOK&&Notification.permission==='default')alertsOn()}
-function renderAlerts(){const el=$('#alerts');if(el)el.innerHTML=S&&S.lobby&&S.lobby.you!=null?`<button class="chip coachb" data-alert="1" aria-pressed="${AL.on}">Alerts ${AL.on?'on':'off'}</button>`:''}
+function renderAlerts(){const el=$('#alerts');if(!el)return;const me=S&&S.lobby&&S.lobby.you!=null;
+  // End game from the table: two taps (the first turns the chip red for a few seconds)
+  const eg=me&&G&&!G.watch&&G.over==null?(U.endc?'<button class="chip coachb endc on" id="endg2">Tap again to end the game</button>':'<button class="chip coachb endc" id="endg1">End game</button>'):'';
+  el.innerHTML=me?`<button class="chip coachb" data-alert="1" aria-pressed="${AL.on}">Alerts ${AL.on?'on':'off'}</button>${eg}`:''}
 function onState(m){
   const hadGame=wasGame;S=m;G=m.game;wasGame=!!G;
   if(G){
@@ -511,7 +515,7 @@ function renderLobby(){
       ${!game&&!full&&you!=null?'<button class="btn pri" id="cpu">Fill open seats with computers</button>':''}
       ${!game&&you!=null&&seats.some(s=>s&&s.cpu)?'<button class="btn" id="rmcpu">Remove the computers</button>':''}
       ${!game&&full&&!d&&you!=null?'<button class="btn pri" id="drawp">Deal for partners</button>':''}
-      ${!game&&d&&d.done&&full&&you!=null?'<button class="btn pri" id="start">Start the game</button>'+(d.keep?'':'<button class="btn" id="drawp">Deal again</button>'):''}
+      ${!game&&d&&d.done&&full&&you!=null?'<button class="btn pri" id="start">Start the game</button>'+(d.keep?'<button class="btn" id="drawp">Deal for new partners</button>':'<button class="btn" id="drawp">Deal again</button>'):''}
       ${game&&you==null?(U.watch?'<a class="btn pri" href="#table" style="text-decoration:none;display:inline-flex;align-items:center">Back to watching</a><button class="btn" id="unwatch">Stop watching</button>':'<button class="btn" id="watchb">Watch the game</button>'):''}
       ${game&&you!=null?'<a class="btn pri" href="#table" style="text-decoration:none;display:inline-flex;align-items:center">Back to the table</a>':''}
       ${!game&&you!=null?'<button class="btn" id="leave">Leave my seat</button>':''}
@@ -570,6 +574,8 @@ document.addEventListener('click',e=>{
     case 'autob':send({t:'auto'});break;
     case 'backb':send({t:'back'});break;
     case 'tolobby':send({t:'lobby'});break;
+    case 'endg1':U.endc=true;renderAlerts();clearTimeout(U.endT);U.endT=setTimeout(()=>{U.endc=false;renderAlerts()},4000);break;
+    case 'endg2':U.endc=false;clearTimeout(U.endT);send({t:'endgame'});break;
     case 'watchb':U.watch=true;send({t:'watch',on:true});break;
     case 'unwatch':U.watch=false;send({t:'watch',on:false});location.hash='lobby';break;
     case 'seecards':U.showCards=true;render();break;
