@@ -67,13 +67,26 @@ table.isOnline = i => { for (const ws of clients) if (ws.readyState === 1 && ws.
 // does this person have the game on screen right now (an open page that isn't hidden)
 function viewing(token) { for (const ws of clients) if (ws.readyState === 1 && ws.token === token && ws.vis) return true; return false; }
 
+// people on the page without a seat (looking, or watching the game), not counting this person
+function lookers(me) {
+  const by = new Map();
+  for (const ws of clients) {
+    if (ws.readyState !== 1 || !ws.token || ws.token === me || table.seatOf(ws.token) >= 0) continue;
+    const o = by.get(ws.token) || { name: '', watch: false, here: false };
+    if (ws.name) o.name = ws.name; o.watch = o.watch || ws.watch; o.here = o.here || ws.vis; by.set(ws.token, o);
+  }
+  const all = [...by.values()];
+  return { names: all.filter(o => o.name).map(o => ({ name: o.name, watch: o.watch && !!table.G, here: o.here })), others: all.filter(o => !o.name).length };
+}
 function send(ws) {
   if (ws.readyState !== 1) return;
-  ws.send(JSON.stringify({ t: 'state', ...table.view(ws.token, ws.watch) }));
+  const v = table.view(ws.token, ws.watch); v.lobby.lookers = lookers(ws.token);
+  ws.send(JSON.stringify({ t: 'state', ...v }));
 }
+const sendAll = () => { for (const c of clients) send(c); };
 
 wss.on('connection', ws => {
-  ws.token = null; ws.alive = true; ws.vis = true; ws.watch = false;
+  ws.token = null; ws.alive = true; ws.vis = true; ws.watch = false; ws.name = '';
   clients.add(ws);
   ws.on('pong', () => { ws.alive = true; });
   ws.on('message', raw => {
@@ -82,16 +95,17 @@ wss.on('connection', ws => {
     if (m.t === 'ping') return ws.send('{"t":"pong"}');
     if (m.t === 'hello') {
       ws.token = typeof m.token === 'string' && /^[a-zA-Z0-9]{16,64}$/.test(m.token) ? m.token : null;
-      table.connect(table.seatOf(ws.token)); send(ws); return;
+      table.connect(table.seatOf(ws.token)); sendAll(); return;
     }
     if (!ws.token) return;
-    if (m.t === 'vis') { const was = ws.vis; ws.vis = !!m.v; if (ws.vis) push.seen(ws.token); if (was !== ws.vis && table.seatOf(ws.token) >= 0) { if (ws.vis) table.connect(table.seatOf(ws.token)); else table.changed(); } return; }
-    if (m.t === 'watch') { ws.watch = !!m.on; send(ws); return; }
+    if (m.t === 'vis') { const was = ws.vis; ws.vis = !!m.v; if (ws.vis) push.seen(ws.token); if (was !== ws.vis) { if (table.seatOf(ws.token) < 0) sendAll(); else if (ws.vis) table.connect(table.seatOf(ws.token)); else table.changed(); } return; }
+    if (m.t === 'watch') { ws.watch = !!m.on; sendAll(); return; }
+    if (m.t === 'iam') { const n = typeof m.name === 'string' ? m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 16) : ''; if (n !== ws.name) { ws.name = n; sendAll(); } return; }
     if (m.t === 'push') { push.setSub(ws.token, m.sub || null); return; }
     const err = table.act(ws.token, m);
     if (err) ws.send(JSON.stringify({ t: 'err', msg: err }));
   });
-  ws.on('close', () => { clients.delete(ws); if (table.seatOf(ws.token) >= 0) table.disconnect(); });
+  ws.on('close', () => { clients.delete(ws); if (table.seatOf(ws.token) >= 0) table.disconnect(); else sendAll(); });
 });
 
 // drop dead connections so a player shows as away
