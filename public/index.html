@@ -48,6 +48,7 @@ main:has(#v-table.on){overflow:hidden}
 .plate.on{border-color:var(--gold);box-shadow:0 0 18px rgba(240,191,85,.45)}
 .plate b{font-size:17px}
 @media(orientation:landscape) and (max-height:520px){.game #panel:has(#unwatch){display:flex!important;flex-direction:column;left:14px;top:10px;right:auto;bottom:auto;width:auto;padding:5px;transform:none}#panel:has(#unwatch)>.btn{min-height:32px;font-size:13px;padding:3px 10px}}
+.who h3{margin:10px 0 4px;font-size:16px}.who ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}.who li{display:flex;align-items:center;gap:8px;font-size:16px}.who li span{color:var(--mute);font-size:14px}.who .note{margin:4px 0 0}
 .btn.back{min-height:30px;padding:2px 8px;font-size:13px;margin-left:4px;white-space:nowrap}
 .s-left .btn.back,.s-right .btn.back{display:block;white-space:normal;width:100%;margin:3px 0 0;line-height:1.1;font-size:12px;padding:3px 2px}
 .bub{align-self:center;font:700 52px/1 "Barlow Condensed",sans-serif;background:var(--face);color:#111;border:3px solid #111;border-radius:14px;padding:4px 16px;min-width:2.2em;text-align:center;margin:3px 0;box-shadow:0 2px 6px rgba(0,0,0,.4);animation:drop .3s ease-out}
@@ -463,6 +464,14 @@ function renderChips(){const sc=G?G.score:[0,0];
 }
 
 // ---------- lobby: name + seat pick, dummy deal for partners ----------
+// who is checked in, and whether each person is here right now (game on screen), has it in the background, or isn't connected
+function whoList(seats,you){
+  const ppl=seats.map((s,i)=>s&&!s.cpu?{s,i}:null).filter(Boolean),cpu=seats.filter(s=>s&&s.cpu).length,open=seats.filter(s=>!s).length;
+  if(!ppl.length&&!cpu)return '';
+  const st=x=>x.i===you?['here','Ready (you)']:x.s.sub?['bg','Away · computer playing']:!x.s.online?['off','Not connected']:x.s.here?['here','Ready']:['bg','Page in the background'];
+  const rows=ppl.map(x=>{const[k,t]=st(x);return `<li><i class="pdot ${k}" aria-hidden="true"></i><b>${esc(x.s.name)}</b><span>${t}</span></li>`}).join('');
+  const extra=[cpu?`${cpu} computer${cpu===1?'':'s'}`:'',open?`${open} seat${open===1?'':'s'} open`:''].filter(Boolean).join(' · ');
+  return `<div class="who"><h3>Checked in</h3><ul>${rows||'<li><span>Nobody yet</span></li>'}</ul>${extra?`<p class="note">${extra}</p>`:''}</div>`}
 function renderLobby(){
   if(!S){$('#v-lobby').innerHTML='<p class="note">Connecting…</p>';return}
   const LB=S.lobby,seats=LB.seats,you=LB.you,full=seats.every(Boolean),d=LB.draw,dealer=LB.order[0],game=LB.game;
@@ -489,6 +498,7 @@ function renderLobby(){
     <p class="note">${game?'A game is going. Type your name and tap a computer seat to take it over, or tap your own seat if you were playing on another device.':'Type your name and tap an open seat to check in. The first person to check in is the dealer.'}</p>`
     :`<p class="note">You're checked in as <b>${esc(seats[you].name)}</b>. ${game?'':full?'':'Waiting for the others. Short of players? Fill the open seats with computers.'}</p>${AL.on?'':'<p class="note"><button class="btn" data-alert="1">Alert me on my turn</button></p>'}`}
     ${msg?`<div class="warn">${esc(msg)}</div>`:''}
+    ${whoList(seats,you)}
     </div><div class="seats">${[0,1,2,3].map(st).join('')}<div class="tbl" style="grid-area:2/2">${mid}</div></div>
     <div class="lb"><div class="row">
       ${!game&&!full&&you!=null?'<button class="btn pri" id="cpu">Fill open seats with computers</button>':''}
