@@ -34,3 +34,12 @@ assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH']], { tricks: 12 }), 'AS');
 // late, but we play last: cheapest trump
 assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH'], [2, 'QH'], [3, 'JH']], { tricks: 12 }), 'JS');
 console.log('ok: trump-in timing');
+// meld barometer: the other aces of hearts are played or shown by partner, so the 10 is safe and the ace is kept
+assert.strictEqual(pick(['AH', '10H', 'JC'], [[1, 'KH']], { out: { AH: 2, KH: 1 }, kn: [['AH'], [], [], []] }), '10H');
+// partner leads a 10, an opponent behind showed an ace of that suit in meld: partner's trick isn't sure, so no counter
+assert.strictEqual(pick(['KH', 'QH'], [[0, '10H'], [1, 'JH']], { out: { '10H': 1, JH: 1 }, kn: [[], [], [], ['AH']] }), 'QH');
+// partner leads a 10 and all four aces of hearts are gone: partner's trick is sure, feed the K
+assert.strictEqual(pick(['KH', 'QH'], [[0, '10H'], [1, 'JH']], { out: { '10H': 1, JH: 1, AH: 4 } }), 'KH');
+// trumping in late, but the opponent behind showed hearts in meld (must follow): cheapest trump
+assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH']], { tricks: 12, kn: [[], [], [], ['QH']] }), 'JS');
+console.log('ok: meld barometer');
