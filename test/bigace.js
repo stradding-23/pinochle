@@ -46,3 +46,6 @@ assert.strictEqual(pick(['KH', 'QH'], [[0, '10H'], [1, 'JH']], { out: { '10H': 1
 // few hearts left, but the opponent behind showed one in meld (must follow): cheapest trump
 assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH']], { out: { ...late, QH: 2 }, kn: [[], [], [], ['QH']] }), 'JS');
 console.log('ok: meld barometer');
+// trump is zero-sum: the opponent behind is out of hearts, but every trump is played, so the ace is safe
+assert.strictEqual(pick(['AH', '10H', 'JC'], [[1, 'KH']], { vd: [[], [], [], ['H']], out: { AS: 4, '10S': 4, KS: 4, QS: 4, JS: 4, KH: 1 } }), 'AH');
+console.log('ok: trump count');

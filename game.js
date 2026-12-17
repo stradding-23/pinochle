@@ -288,12 +288,20 @@ class Table {
       return n > 0;
     });
   }
+  // trump is zero-sum: if we're long in trump, someone is short. Trump nobody can account for (not played, not ours, not shown in meld)
+  unseenT(p) { const G = this.G, T = G.trump, out = G.out || {}; return 20 - PE.RK.reduce((a, r) => a + (out[r + T] || 0), 0) - G.hands[p].filter(x => x.s === T).length - [0, 1, 2, 3].filter(x => x !== p).reduce((a, x) => a + this.kn(x).filter(k => k.slice(-1) === T).length, 0); }
+  // can q still have trump? not if they've shown they're out, or every trump left is accounted for and none is theirs
+  trumpLeft(p, q) { return !this.G.vd[q].includes(this.G.trump) && (this.holds(q, this.G.trump) || this.unseenT(p) > 0); }
+  // standing count: trump still out (not played, not ours) and trump aces still out
+  tCount(p) { const G = this.G, T = G.trump, out = G.out || {}, mine = r => G.hands[p].filter(x => x.s === T && (!r || x.r === r)).length;
+    const n = 20 - PE.RK.reduce((a, r) => a + (out[r + T] || 0), 0) - mine(), a = 4 - (out['A' + T] || 0) - mine('A');
+    return ` (${n} trump still out, ${a ? a + ' of them ace' + (a === 1 ? '' : 's') : 'no aces'})`; }
   low(a) { const T = this.G.trump; return a.slice().sort((x, y) => (x.s === T) - (y.s === T) || isCtr(x) - isCtr(y) || RV[x.r] - RV[y.r])[0]; }
   aiPick(p) {
     const G = this.G, T = G.trump, Lg = this.legal(p), P = this.nm((p + 2) % 4), cn = c => c.r + SY[c.s], wI = tr => winIdx(tr, T);
     if (!G.trick.length) {
       // cash off-trump aces right away, unless an opponent known out of that suit still has trump, or partner is out of it
-      const pt = (p + 2) % 4, opp = [(p + 1) % 4, (p + 3) % 4], canRuff = q => G.vd[q].includes(T) === false;
+      const pt = (p + 2) % 4, opp = [(p + 1) % 4, (p + 3) % 4], canRuff = q => this.trumpLeft(p, q);
       const offA = Lg.filter(c => c.r === 'A' && c.s !== T), why = {};
       const ace = offA.find(c => {
         const o = opp.find(q => G.vd[q].includes(c.s) && canRuff(q)); if (o != null) { why[c.s] = `${this.nm(o)} is out of ${SN[c.s]} and would trump it`; return false; }
@@ -302,7 +310,7 @@ class Table {
       if (ace) { G.why = `Lead the ${cn(ace)}: cash your off-trump aces first.`; return ace; }
       const held = offA.length ? `Hold your ${cn(offA[0])} (${why[offA[0].s]}). ` : '';
       // cross-ruff: lead a suit partner is out of (and still has trump for); keep going until it fails
-      const xr = SU.filter(s => s !== T && G.vd[pt].includes(s) && !G.vd[pt].includes(T) && !G.xrf[p].includes(s) && Lg.some(c => c.s === s));
+      const xr = SU.filter(s => s !== T && G.vd[pt].includes(s) && this.trumpLeft(p, pt) && !G.xrf[p].includes(s) && Lg.some(c => c.s === s));
       if (xr.length) { G.xrl = (G.xrl || 0) + 1; const c = this.low(Lg.filter(c => c.s === xr[0])); G.why = held + `Lead the ${cn(c)}: ${P} is out of ${SN[c.s]} and can trump it.`; return c; }
       const is = G.ind[p].filter(s => Lg.some(c => c.s === s));
       if (is.length) {
@@ -317,7 +325,7 @@ class Table {
     if (lead.p === (p + 2) % 4 && lead.c.r === 'A' && lead.c.s !== T) {
       const s = lead.c.s, my = G.hands[p].filter(c => c.s === s && c.r === 'A').length;
       // indicator only when it's a sure thing
-      const opp = [(p + 1) % 4, (p + 3) % 4], ruffs = opp.some(q => G.vd[q].includes(s) && !G.vd[q].includes(T));
+      const opp = [(p + 1) % 4, (p + 3) % 4], ruffs = opp.some(q => G.vd[q].includes(s) && this.trumpLeft(p, q));
       if (my >= 2 && my === 4 - G.seenA[s] && !ruffs && !G.ind[lead.p].includes(s)) { const c = Lg.find(c => c.s === s && c.r === 'A'); if (c) { G.why = `Drop your ${cn(c)} on ${P}'s ace: an indicator, so ${P} will lead ${SN[s]} back to you.`; return c; } }
       const nonA = Lg.filter(c => c.r !== 'A');
       if (nonA.length && Lg.every(c => c.s === s)) { const ct = nonA.filter(isCtr).sort((a, b) => RV[a.r] - RV[b.r]); const c = ct[0] || this.low(nonA); G.why = `${P}'s ace wins: play the ${cn(c)}${isCtr(c) ? ` to give ${P} a counter` : ''}.`; return c; }
@@ -328,13 +336,13 @@ class Table {
     // ...unless the meld shows every ace of that suit is accounted for, so a cheaper winner is just as safe
     const fol = Lg.filter(c => c.s === lead.c.s && c.s !== T && wI([...G.trick, { c, p }]) === G.trick.length).sort((a, b) => RV[a.r] - RV[b.r]);
     const cheapSafe = fol[0] && fol[0].r !== 'A' && !after.some(q => this.canBeat(p, q, fol[0]));
-    const bigA = after.length && !cheapSafe ? Lg.find(c => c.r === 'A' && c.s !== T && c.s === lead.c.s && wI([...G.trick, { c, p }]) === G.trick.length && (!after.some(q => G.vd[q].includes(c.s) && !G.vd[q].includes(T)))) : null;
+    const bigA = after.length && !cheapSafe ? Lg.find(c => c.r === 'A' && c.s !== T && c.s === lead.c.s && wI([...G.trick, { c, p }]) === G.trick.length && (!after.some(q => G.vd[q].includes(c.s) && this.trumpLeft(p, q)))) : null;
     if (bigA) { G.why = team(wp) === team(p) ? `Take it with the ${cn(bigA)} so ${P}'s trick is safe: go big or go home.` : `Take it with the ${cn(bigA)}: an ace wins it, so go big or go home.`; return bigA; }
     if (team(wp) === team(p)) {
       // only feed a counter when partner is sure to take the trick
       const wc = G.trick[wI(G.trick)].c, led = lead.c.s, rest = [1, 2, 3].map(k => (lead.p + k) % 4).slice(G.trick.length).filter(q => q !== p && team(q) !== team(p));
       // sure: we play last, or nobody behind can beat partner's card (the meld tells us who might hold the aces) or trump it
-      const beat = q => wc.s === T && led !== T ? !this.holds(q, led) && this.canBeat(p, q, wc) : this.canBeat(p, q, wc) || (wc.s !== T && G.vd[q].includes(led) && !G.vd[q].includes(T));
+      const beat = q => wc.s === T && led !== T ? !this.holds(q, led) && this.canBeat(p, q, wc) : this.canBeat(p, q, wc) || (wc.s !== T && G.vd[q].includes(led) && this.trumpLeft(p, q));
       const sure = G.trick.length === 3 || !rest.some(beat);
       const nonA = Lg.filter(c => c.r !== 'A'), pool = nonA.length ? nonA : Lg;
       const k = sure ? pool.filter(c => isCtr(c) && c.s !== T).sort((a, b) => RV[a.r] - RV[b.r]) : []; const c = k[0] || this.low(pool);
@@ -343,12 +351,12 @@ class Table {
     const wins = Lg.filter(c => wI([...G.trick, { c, p }]) === G.trick.length).sort((a, b) => RV[a.r] - RV[b.r]);
     // trumping in: if a second trump may come behind us (an opponent still to play is known out of the suit, or it's late in the hand), trump with the ace; early on, the cheapest trump
     if (wins[0] && wins[0].s === T && lead.c.s !== T) {
-      const tA = wins.find(c => c.r === 'A'), live = after.filter(q => !G.vd[q].includes(T) && !this.holds(q, lead.c.s) && this.canBeat(p, q, wins[0])), ko = live.find(q => G.vd[q].includes(lead.c.s));
+      const tA = wins.find(c => c.r === 'A'), live = after.filter(q => this.trumpLeft(p, q) && !this.holds(q, lead.c.s) && this.canBeat(p, q, wins[0])), ko = live.find(q => G.vd[q].includes(lead.c.s));
       // who has what: count the cards of the led suit nobody can account for (not played, not ours, not shown in someone's meld); if only a few are left, someone behind is probably out
       const ls = lead.c.s, out = G.out || {}, unseen = 20 - PE.RK.reduce((a, r) => a + (out[r + ls] || 0), 0) - G.hands[p].filter(x => x.s === ls).length - [0, 1, 2, 3].filter(x => x !== p).reduce((a, x) => a + this.kn(x).filter(k => k.slice(-1) === ls).length, 0);
-      if (tA && live.length && (ko != null || unseen <= 3)) { G.why = `Trump it with the ${cn(tA)}: ${ko != null ? `${this.nm(ko)} is out of ${SN[lead.c.s]} too and could trump over you` : `only ${unseen} ${SN[ls]} unaccounted for, so someone behind you may be out and trump too`}.`; return tA; }
+      if (tA && live.length && (ko != null || unseen <= 3)) { G.why = `Trump it with the ${cn(tA)}: ${ko != null ? `${this.nm(ko)} is out of ${SN[lead.c.s]} too and could trump over you` : `only ${unseen} ${SN[ls]} unaccounted for, so someone behind you may be out and trump too`}${this.tCount(p)}.`; return tA; }
     }
-    if (wins[0]) { const c = wins[0]; G.why = c.s === T && G.trick[0].c.s !== T ? `Trump it with the ${cn(c)}.` : (cheapSafe && c === fol[0] && Lg.some(x => x.r === 'A' && x.s === c.s) && after.length ? `Take it with the ${cn(c)}: the meld shows nobody behind you can beat it, so keep your ace.` : `Take it with the ${cn(c)}, your cheapest winner.`); return c; }
+    if (wins[0]) { const c = wins[0]; G.why = c.s === T && G.trick[0].c.s !== T ? `Trump it with the ${cn(c)}${this.tCount(p)}.` : (cheapSafe && c === fol[0] && Lg.some(x => x.r === 'A' && x.s === c.s) && after.length ? `Take it with the ${cn(c)}: the meld shows nobody behind you can beat it, so keep your ace.` : `Take it with the ${cn(c)}, your cheapest winner.`); return c; }
     const c = this.low(Lg); G.why = `You can't win this one: throw the ${cn(c)}${c.s !== T ? ' and keep your trump' : ''}.`; return c;
   }
   play(p, c) {
