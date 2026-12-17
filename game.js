@@ -344,7 +344,9 @@ class Table {
     // trumping in: if a second trump may come behind us (an opponent still to play is known out of the suit, or it's late in the hand), trump with the ace; early on, the cheapest trump
     if (wins[0] && wins[0].s === T && lead.c.s !== T) {
       const tA = wins.find(c => c.r === 'A'), live = after.filter(q => !G.vd[q].includes(T) && !this.holds(q, lead.c.s) && this.canBeat(p, q, wins[0])), ko = live.find(q => G.vd[q].includes(lead.c.s));
-      if (tA && live.length && (ko != null || G.tricks >= 10)) { G.why = `Trump it with the ${cn(tA)}: ${ko != null ? `${this.nm(ko)} is out of ${SN[lead.c.s]} too and could trump over you` : 'late in the hand, someone behind you may trump too'}.`; return tA; }
+      // who has what: count the cards of the led suit nobody can account for (not played, not ours, not shown in someone's meld); if only a few are left, someone behind is probably out
+      const ls = lead.c.s, out = G.out || {}, unseen = 20 - PE.RK.reduce((a, r) => a + (out[r + ls] || 0), 0) - G.hands[p].filter(x => x.s === ls).length - [0, 1, 2, 3].filter(x => x !== p).reduce((a, x) => a + this.kn(x).filter(k => k.slice(-1) === ls).length, 0);
+      if (tA && live.length && (ko != null || unseen <= 3)) { G.why = `Trump it with the ${cn(tA)}: ${ko != null ? `${this.nm(ko)} is out of ${SN[lead.c.s]} too and could trump over you` : `only ${unseen} ${SN[ls]} unaccounted for, so someone behind you may be out and trump too`}.`; return tA; }
     }
     if (wins[0]) { const c = wins[0]; G.why = c.s === T && G.trick[0].c.s !== T ? `Trump it with the ${cn(c)}.` : (cheapSafe && c === fol[0] && Lg.some(x => x.r === 'A' && x.s === c.s) && after.length ? `Take it with the ${cn(c)}: the meld shows nobody behind you can beat it, so keep your ace.` : `Take it with the ${cn(c)}, your cheapest winner.`); return c; }
     const c = this.low(Lg); G.why = `You can't win this one: throw the ${cn(c)}${c.s !== T ? ' and keep your trump' : ''}.`; return c;

@@ -29,10 +29,13 @@ console.log('ok: trump ace kept');
 assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH']], { tricks: 2 }), 'JS');
 // an opponent behind us is out of hearts and has trump: trump with the ace
 assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH']], { tricks: 2, vd: [[], [], [], ['H']] }), 'AS');
-// late in the hand, an opponent still to play: trump with the ace
-assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH']], { tricks: 12 }), 'AS');
-// late, but we play last: cheapest trump
-assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH'], [2, 'QH'], [3, 'JH']], { tricks: 12 }), 'JS');
+// only 3 hearts left unaccounted for (17 played): someone behind may be out, trump with the ace
+const late = { AH: 4, '10H': 4, KH: 4, QH: 3, JH: 2 };
+assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH']], { out: late }), 'AS');
+// lots of hearts still out: cheapest trump, even late in the hand
+assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH']], { tricks: 15, out: { KH: 1 } }), 'JS');
+// few hearts left, but we play last: cheapest trump
+assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH'], [2, 'QH'], [3, 'JH']], { out: late }), 'JS');
 console.log('ok: trump-in timing');
 // meld barometer: the other aces of hearts are played or shown by partner, so the 10 is safe and the ace is kept
 assert.strictEqual(pick(['AH', '10H', 'JC'], [[1, 'KH']], { out: { AH: 2, KH: 1 }, kn: [['AH'], [], [], []] }), '10H');
@@ -40,6 +43,6 @@ assert.strictEqual(pick(['AH', '10H', 'JC'], [[1, 'KH']], { out: { AH: 2, KH: 1 
 assert.strictEqual(pick(['KH', 'QH'], [[0, '10H'], [1, 'JH']], { out: { '10H': 1, JH: 1 }, kn: [[], [], [], ['AH']] }), 'QH');
 // partner leads a 10 and all four aces of hearts are gone: partner's trick is sure, feed the K
 assert.strictEqual(pick(['KH', 'QH'], [[0, '10H'], [1, 'JH']], { out: { '10H': 1, JH: 1, AH: 4 } }), 'KH');
-// trumping in late, but the opponent behind showed hearts in meld (must follow): cheapest trump
-assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH']], { tricks: 12, kn: [[], [], [], ['QH']] }), 'JS');
+// few hearts left, but the opponent behind showed one in meld (must follow): cheapest trump
+assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH']], { out: { ...late, QH: 2 }, kn: [[], [], [], ['QH']] }), 'JS');
 console.log('ok: meld barometer');
