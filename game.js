@@ -309,10 +309,10 @@ class Table {
       const nonA = Lg.filter(c => c.r !== 'A');
       if (nonA.length && Lg.every(c => c.s === s)) { const ct = nonA.filter(isCtr).sort((a, b) => RV[a.r] - RV[b.r]); const c = ct[0] || this.low(nonA); G.why = `${P}'s ace wins: play the ${cn(c)}${isCtr(c) ? ` to give ${P} a counter` : ''}.`; return c; }
     }
-    // go big or go home: if an ace takes the trick now and an opponent still to play can't trump it, play the ace
+    // go big or go home: if an off-trump ace takes the trick now and no opponent still to play is known to trump it, play the ace (not the trump ace)
     // (when we play last, the cheapest winner does the same job)
     const after = [1, 2, 3].map(k => (lead.p + k) % 4).slice(G.trick.length).filter(q => team(q) !== team(p));
-    const bigA = after.length ? Lg.find(c => c.r === 'A' && c.s === lead.c.s && wI([...G.trick, { c, p }]) === G.trick.length && (c.s === T || !after.some(q => G.vd[q].includes(c.s) && !G.vd[q].includes(T)))) : null;
+    const bigA = after.length ? Lg.find(c => c.r === 'A' && c.s !== T && c.s === lead.c.s && wI([...G.trick, { c, p }]) === G.trick.length && (!after.some(q => G.vd[q].includes(c.s) && !G.vd[q].includes(T)))) : null;
     if (bigA) { G.why = team(wp) === team(p) ? `Take it with the ${cn(bigA)} so ${P}'s trick is safe: go big or go home.` : `Take it with the ${cn(bigA)}: an ace wins it, so go big or go home.`; return bigA; }
     if (team(wp) === team(p)) {
       // only feed a counter when partner is sure to take the trick

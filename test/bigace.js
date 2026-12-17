@@ -22,3 +22,6 @@ assert.strictEqual(pick(['AH', '10H', 'JC'], [[1, 'KH']], { vd: [[], [], [], ['H
 // partner's ace is winning: never drop an ace on it when we hold something else
 assert.strictEqual(pick(['AH', 'QH', 'JC'], [[2, 'AH'], [3, 'JH']]), 'QH');
 console.log('ok: go big or go home with aces');
+// trump led: no ace rule for the trump ace, cheapest winner
+assert.strictEqual(pick(['AS', '10S', 'JC'], [[1, 'KS']]), '10S');
+console.log('ok: trump ace kept');
