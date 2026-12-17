@@ -25,3 +25,12 @@ console.log('ok: go big or go home with aces');
 // trump led: no ace rule for the trump ace, cheapest winner
 assert.strictEqual(pick(['AS', '10S', 'JC'], [[1, 'KS']]), '10S');
 console.log('ok: trump ace kept');
+// trumping in early with nobody known out behind us: cheapest trump
+assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH']], { tricks: 2 }), 'JS');
+// an opponent behind us is out of hearts and has trump: trump with the ace
+assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH']], { tricks: 2, vd: [[], [], [], ['H']] }), 'AS');
+// late in the hand, an opponent still to play: trump with the ace
+assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH']], { tricks: 12 }), 'AS');
+// late, but we play last: cheapest trump
+assert.strictEqual(pick(['AS', 'JS'], [[1, 'KH'], [2, 'QH'], [3, 'JH']], { tricks: 12 }), 'JS');
+console.log('ok: trump-in timing');

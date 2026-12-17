@@ -323,6 +323,11 @@ class Table {
       G.why = `${this.nm(wp)} is winning${sure ? '' : ' so far'}: ${k[0] ? `give a counter, the ${cn(c)}` : `play low, the ${cn(c)}`}${!sure && !k[0] && pool.some(isCtr) ? ' and save your counters until the trick is safe' : ''}.`; return c;
     }
     const wins = Lg.filter(c => wI([...G.trick, { c, p }]) === G.trick.length).sort((a, b) => RV[a.r] - RV[b.r]);
+    // trumping in: if a second trump may come behind us (an opponent still to play is known out of the suit, or it's late in the hand), trump with the ace; early on, the cheapest trump
+    if (wins[0] && wins[0].s === T && lead.c.s !== T) {
+      const tA = wins.find(c => c.r === 'A'), live = after.filter(q => !G.vd[q].includes(T)), ko = live.find(q => G.vd[q].includes(lead.c.s));
+      if (tA && live.length && (ko != null || G.tricks >= 10)) { G.why = `Trump it with the ${cn(tA)}: ${ko != null ? `${this.nm(ko)} is out of ${SN[lead.c.s]} too and could trump over you` : 'late in the hand, someone behind you may trump too'}.`; return tA; }
+    }
     if (wins[0]) { const c = wins[0]; G.why = c.s === T && G.trick[0].c.s !== T ? `Trump it with the ${cn(c)}.` : `Take it with the ${cn(c)}, your cheapest winner.`; return c; }
     const c = this.low(Lg); G.why = `You can't win this one: throw the ${cn(c)}${c.s !== T ? ' and keep your trump' : ''}.`; return c;
   }
